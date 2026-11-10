@@ -326,6 +326,34 @@ struct UploadJob {
     duration: Option<f64>,
 }
 
+/// Remuxes an MP4/MOV so its index (moov atom) is at the front of the file, copying the streams
+/// without re-encoding. WebKit players refuse files with the index at the end ("source not
+/// supported"). Returns a temp file path to upload instead, or None if no remux was needed or possible.
+fn faststart_copy(local: &str) -> Option<String> {
+    let p = Path::new(local);
+    let ext = p.extension()?.to_str()?.to_ascii_lowercase();
+    if !matches!(ext.as_str(), "mp4" | "m4v" | "mov") {
+        return None;
+    }
+    let ffmpeg = find_tool("ffmpeg")?;
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()?
+        .as_nanos();
+    let out = std::env::temp_dir().join(format!("faststart-{nanos}.{ext}"));
+    let mut cmd = Command::new(ffmpeg);
+    cmd.args(["-hide_banner", "-loglevel", "error", "-y", "-i", local, "-c", "copy", "-movflags", "+faststart"])
+        .arg(&out);
+    configure_process(&mut cmd);
+    let ok = cmd.status().map(|s| s.success()).unwrap_or(false);
+    if ok {
+        Some(out.to_string_lossy().into_owned())
+    } else {
+        let _ = std::fs::remove_file(&out);
+        None
+    }
+}
+
 /// Uploads a downloaded file and returns its public URL (or object key if no public URL is set).
 async fn upload_job(local: &str, job: &UploadJob) -> Result<String, String> {
     let local_path = Path::new(local);
@@ -347,7 +375,13 @@ async fn upload_job(local: &str, job: &UploadJob) -> Result<String, String> {
         duration: job.duration,
         source_url: job.source_url.clone(),
     };
-    r2::upload_video(&job.config, local_path, &key, &meta).await?;
+    let remuxed = faststart_copy(local);
+    let source = remuxed.as_deref().map(Path::new).unwrap_or(local_path);
+    let result = r2::upload_video(&job.config, source, &key, &meta).await;
+    if let Some(tmp) = &remuxed {
+        let _ = std::fs::remove_file(tmp);
+    }
+    result?;
     Ok(r2::public_url(&job.config, &key).unwrap_or(key))
 }
 
@@ -707,6 +741,33 @@ async fn upload_local(
     upload_job(&path, &job).await
 }
 
+/// Makes a video playable locally: downloads it into the app cache if missing or out of date,
+/// and returns the local file path. Local files play reliably in the webview, unlike remote URLs.
+#[tauri::command]
+async fn prepare_playback(app: AppHandle, key: String) -> Result<String, String> {
+    let config = r2::load_config(&app);
+    let dir = app
+        .path()
+        .app_cache_dir()
+        .map_err(|e| e.to_string())?
+        .join("playback");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+
+    let file_name: String = key
+        .replace('/', "__")
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_') { c } else { '_' })
+        .collect();
+    let path = dir.join(file_name);
+
+    let remote_len = r2::object_size(&config, &key).await?;
+    let cached_ok = std::fs::metadata(&path).map(|m| m.len() == remote_len && remote_len > 0).unwrap_or(false);
+    if !cached_ok {
+        r2::download_object(&config, &key, &path).await?;
+    }
+    Ok(path.to_string_lossy().into_owned())
+}
+
 #[tauri::command]
 async fn r2_list_folders(app: AppHandle, prefix: String) -> Result<Vec<String>, String> {
     let config = r2::load_config(&app);
@@ -729,6 +790,7 @@ pub fn run() {
             r2_save_config,
             r2_list,
             r2_list_folders,
+            prepare_playback,
             upload_local
         ])
         .run(tauri::generate_context!())

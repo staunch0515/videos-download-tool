@@ -59,7 +59,7 @@ export function DownloadPage({ connected, folderLabel, tasks, onTaskAdd }: Props
         id,
         url: fetchedUrl,
         formatSelector: selected,
-        folder: folderLabel === "根目录" ? "" : folderLabel,
+        folder: folderLabel === "root" ? "" : folderLabel,
         title: info.title,
         videoId: info.id,
         duration: info.duration,

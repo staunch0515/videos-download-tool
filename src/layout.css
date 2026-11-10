@@ -1,0 +1,725 @@
+/* Window layout: top bar, tree | content, player strip, task bar, status bar. */
+
+.app-root {
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+/* ---------- top global bar ---------- */
+
+.top-bar {
+  height: 44px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 16px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+
+.app-name {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.global-search {
+  width: 280px;
+}
+
+.notice-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 16px 0;
+  flex-shrink: 0;
+}
+
+/* ---------- main body: tree | content ---------- */
+
+.body-row {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.col-head {
+  height: 42px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.tree-col {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--sidebar);
+}
+
+.tree-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 8px;
+}
+
+.splitter-v {
+  width: 6px;
+  flex-shrink: 0;
+  cursor: col-resize;
+  background: var(--border);
+  opacity: 0.6;
+  touch-action: none;
+}
+
+.splitter-h {
+  height: 6px;
+  flex-shrink: 0;
+  cursor: row-resize;
+  background: var(--border);
+  opacity: 0.6;
+  touch-action: none;
+}
+
+.splitter-h:hover {
+  background: var(--accent);
+  opacity: 1;
+}
+
+body.resizing-y,
+body.resizing-y * {
+  cursor: row-resize !important;
+  user-select: none !important;
+}
+
+.splitter-v:hover {
+  background: var(--accent);
+  opacity: 1;
+}
+
+.main-col {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--surface);
+}
+
+/* Path bar and tree title share the same 42px header row, so their baselines line up. */
+.path-bar {
+  font-weight: 400;
+  color: var(--text);
+  gap: 6px;
+}
+
+.crumbs {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+/* ---------- sub tabs and tab body ---------- */
+
+.sub-tabs {
+  display: flex;
+  gap: 2px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.sub-tab {
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  padding: 9px 14px;
+  color: var(--muted);
+  font-weight: 400;
+  margin-bottom: -1px;
+}
+
+.sub-tab:hover {
+  color: var(--accent);
+  background: none;
+}
+
+.sub-tab.active {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+  font-weight: 500;
+}
+
+.tab-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Tab pages inside the tab body are full-width and scroll with it. */
+.tab-body > .page {
+  padding: 14px 16px;
+}
+
+.list-area {
+  position: relative;
+  min-height: 100%;
+}
+
+.list-area .loading-bar {
+  margin: 0;
+}
+
+/* ---------- player strip (always visible) ---------- */
+
+.player-wrap {
+  flex-shrink: 0;
+  height: 250px;
+  display: flex;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.player-video {
+  flex: 2;
+  min-width: 0;
+  background: #111;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+}
+
+.player-el {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #000;
+}
+
+.player-video .player-empty {
+  color: #aaa;
+  text-align: center;
+  padding: 20px;
+}
+
+.player-info {
+  flex: 1;
+  min-width: 240px;
+  max-width: 340px;
+  overflow: auto;
+  padding: 14px 16px;
+  border-left: 1px solid var(--border);
+  background: var(--sidebar);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.info-name {
+  font-weight: 600;
+  font-size: 14px;
+  word-break: break-all;
+}
+
+.info-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12px;
+}
+
+.info-label {
+  color: var(--muted);
+}
+
+.link-line {
+  display: flex;
+  gap: 6px;
+}
+
+.link-line input {
+  flex: 1;
+  min-width: 0;
+  font-size: 11px;
+  font-family: ui-monospace, Menlo, monospace;
+}
+
+/* ---------- task bar (full width) ---------- */
+
+.task-bar {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  max-height: 170px;
+  border-top: 1px solid var(--border);
+  background: var(--sidebar);
+}
+
+.task-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 6px 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.task-title {
+  font-weight: 600;
+  font-size: 13px;
+}
+
+button.task-clear {
+  background: none;
+  border: none;
+  color: var(--accent);
+  padding: 2px 4px;
+  font-weight: 400;
+}
+
+button.task-clear:disabled {
+  color: var(--muted);
+  opacity: 1;
+}
+
+.task-list {
+  overflow: auto;
+  padding: 6px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.task-empty {
+  padding: 4px 0;
+}
+
+.task-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--muted);
+  border-radius: 6px;
+}
+
+.task-item.done {
+  border-left-color: var(--ok);
+}
+
+.task-item.failed {
+  border-left-color: var(--danger);
+}
+
+.task-item.downloading,
+.task-item.uploading {
+  border-left-color: var(--warn);
+}
+
+.task-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.task-name {
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.task-link {
+  font-size: 11px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.task-err {
+  font-size: 11px;
+  color: var(--danger);
+  word-break: break-word;
+}
+
+.task-side {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.task-status {
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+/* ---------- status bar ---------- */
+
+.status-bar {
+  height: 36px;
+  flex-shrink: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0 16px;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+}
+
+.status-conn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.status-dot.ok {
+  background: var(--ok);
+}
+
+.settings-btn {
+  background: none;
+  border: none;
+  font-size: 16px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  color: var(--text);
+}
+
+.settings-btn:hover {
+  background: var(--row-hover);
+}
+
+/* ---------- settings modal ---------- */
+
+.modal-bg {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.4);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 20;
+}
+
+.modal {
+  width: 90%;
+  max-width: 560px;
+  max-height: 85vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.modal-head {
+  height: 48px;
+  flex-shrink: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0 18px;
+  border-bottom: 1px solid var(--border);
+}
+
+.modal-title {
+  font-weight: 600;
+  font-size: 14px;
+}
+
+button.modal-close {
+  background: none;
+  border: none;
+  color: var(--muted);
+  font-size: 20px;
+  padding: 0 6px;
+  line-height: 1;
+}
+
+.modal-body {
+  overflow: auto;
+}
+
+.modal-body .page {
+  padding: 16px 18px;
+}
+
+/* ---------- player: link bar on top, video keeps aspect ratio, resizable info panel ---------- */
+
+.player-wrap {
+  flex-direction: column;
+}
+
+.player-linkbar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-bottom: 0.5px solid var(--border);
+  background: var(--surface);
+}
+
+.player-linkbar input {
+  flex: 1;
+  min-width: 0;
+  font-size: 11px;
+  font-family: ui-monospace, Menlo, monospace;
+}
+
+.player-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.player-video {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.player-el {
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  background: #000;
+}
+
+.player-error {
+  color: #ddd;
+  text-align: center;
+  padding: 20px;
+  font-size: 12px;
+}
+
+.player-info {
+  flex: none;
+  min-width: 0;
+  max-width: none;
+}
+
+.info-row {
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.info-label {
+  flex-shrink: 0;
+  width: 72px;
+}
+
+.info-value {
+  text-align: right;
+  word-break: break-word;
+}
+
+th.sortable {
+  cursor: pointer;
+  user-select: none;
+}
+
+th.sortable:hover {
+  color: var(--text);
+}
+
+/* ---------- info panel as a two-column table ---------- */
+
+.info-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.info-table th,
+.info-table td {
+  white-space: normal;
+  position: static;
+  background: none;
+  padding: 6px 0;
+  border-bottom: 0.5px solid var(--border);
+  vertical-align: top;
+}
+
+.info-table th {
+  width: 72px;
+  text-align: left;
+  color: var(--muted);
+  font-weight: 400;
+  padding-right: 10px;
+}
+
+.info-table td {
+  text-align: left;
+  word-break: break-word;
+}
+
+.info-table td.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- wider hit areas for splitters and column resizing ---------- */
+
+.splitter-v {
+  width: 8px;
+}
+
+.splitter-h {
+  height: 8px;
+}
+
+th {
+  position: relative;
+}
+
+.col-resizer {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 8px;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.col-resizer:hover {
+  background: var(--accent);
+  opacity: 0.5;
+}
+
+.list-area td {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.list-area td.wrap {
+  white-space: normal;
+}
+
+/* ---------- resizable settings window ---------- */
+
+.modal {
+  position: relative;
+}
+
+.modal-body {
+  flex: 1;
+  min-height: 0;
+}
+
+.modal-resize {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 16px;
+  height: 16px;
+  cursor: nwse-resize;
+  background: linear-gradient(135deg, transparent 50%, var(--border) 50%);
+  border-bottom-right-radius: 10px;
+}
+
+/* ---------- video count above the list ---------- */
+
+.list-count {
+  padding: 6px 12px;
+  font-size: 12px;
+  color: var(--muted);
+  border-bottom: 0.5px solid var(--border);
+  background: var(--surface);
+}
+
+/* ---------- custom video controls ---------- */
+
+.player-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.player-bar {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 8px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: 12px;
+  transition: opacity 0.2s;
+}
+
+/* While playing, the bar fades out and returns when the pointer is over the video. */
+.player-stage.playing .player-bar {
+  opacity: 0;
+}
+
+.player-stage.playing:hover .player-bar {
+  opacity: 1;
+}
+
+.player-stage:not(.playing) .player-bar {
+  opacity: 1;
+}
+
+.pbtn {
+  background: none;
+  border: none;
+  color: #fff;
+  padding: 0 4px;
+  font-size: 14px;
+  line-height: 1;
+  min-width: 22px;
+}
+
+.ptime {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.pseek {
+  flex: 1;
+  min-width: 60px;
+  accent-color: var(--accent);
+}

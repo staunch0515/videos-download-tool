@@ -281,6 +281,37 @@ pub async fn list_folder(config: &R2Config, prefix: &str) -> Result<Listing, Str
     Ok(Listing { folders, videos })
 }
 
+// ---------- playback cache ----------
+
+/// Size of an object in bytes, from a HEAD request.
+pub async fn object_size(config: &R2Config, key: &str) -> Result<u64, String> {
+    let client = client(config)?;
+    let head = client
+        .head_object()
+        .bucket(&config.bucket)
+        .key(key)
+        .send()
+        .await
+        .map_err(|e| DisplayErrorContext(&e).to_string())?;
+    Ok(head.content_length().unwrap_or(0).max(0) as u64)
+}
+
+/// Downloads a whole object to `dest` (written to a .part file first, then renamed).
+pub async fn download_object(config: &R2Config, key: &str, dest: &Path) -> Result<(), String> {
+    let client = client(config)?;
+    let resp = client
+        .get_object()
+        .bucket(&config.bucket)
+        .key(key)
+        .send()
+        .await
+        .map_err(|e| DisplayErrorContext(&e).to_string())?;
+    let bytes = resp.body.collect().await.map_err(err)?.into_bytes();
+    let part = dest.with_extension("part");
+    std::fs::write(&part, &bytes).map_err(err)?;
+    std::fs::rename(&part, dest).map_err(err)
+}
+
 // ---------- upload ----------
 
 pub struct UploadMeta {

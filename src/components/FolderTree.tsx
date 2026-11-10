@@ -89,7 +89,7 @@ export function FolderTree({ connected, selected, refreshKey, onSelect }: Props)
           >
             {isOpen ? "▾" : "▸"}
           </button>
-          <span className="node-name">{prefix === "" ? "根目录" : folderName(prefix)}</span>
+          <span className="node-name">{prefix === "" ? "root" : folderName(prefix)}</span>
           {isLoading && <span className="spinner" aria-label="加载中" />}
         </div>
         {isOpen && kids.map((k) => renderNode(k, depth + 1))}
