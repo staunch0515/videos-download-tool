@@ -589,7 +589,7 @@ th.sortable:hover {
 }
 
 .info-table td.num {
-  text-align: right;
+  text-align: left;
   font-variant-numeric: tabular-nums;
 }
 
@@ -722,4 +722,22 @@ th {
   flex: 1;
   min-width: 60px;
   accent-color: var(--accent);
+}
+
+.pvol {
+  width: 70px;
+  flex-shrink: 0;
+  accent-color: var(--accent);
+}
+
+.info-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+button.small.danger {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: #fff;
 }

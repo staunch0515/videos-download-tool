@@ -4,7 +4,12 @@ import type { CSSProperties, PointerEvent as ReactPointerEvent } from "react";
 import { formatBytes, formatDuration, formatTime } from "../format";
 import type { VideoEntry } from "../types";
 
-type Props = { video: VideoEntry | null; style?: CSSProperties };
+type Props = {
+  video: VideoEntry | null;
+  style?: CSSProperties;
+  onDownload?: (video: VideoEntry) => void;
+  onDelete?: (video: VideoEntry) => void;
+};
 
 const INFO_KEY = "info-w.v1";
 const INFO_MIN = 220;
@@ -38,7 +43,7 @@ const MEDIA_ERRORS: Record<number, string> = {
  * Player strip under the tabs, always visible. The public link sits on top across the full width,
  * with the video (aspect ratio kept) and the info panel below, split by a draggable divider.
  */
-export function PlayerPanel({ video, style }: Props) {
+export function PlayerPanel({ video, style, onDownload, onDelete }: Props) {
   const [copied, setCopied] = useState(false);
   const [infoW, setInfoW] = useState<number>(loadInfoWidth);
   const [mediaError, setMediaError] = useState("");
@@ -51,6 +56,8 @@ export function PlayerPanel({ video, style }: Props) {
   const [playing, setPlaying] = useState(false);
   const [cur, setCur] = useState(0);
   const [dur, setDur] = useState(0);
+  const [volume, setVolume] = useState(1);
+  const [muted, setMuted] = useState(false);
 
   const videoKey = video?.key ?? null;
   const hasUrl = !!video?.public_url;
@@ -95,6 +102,26 @@ export function PlayerPanel({ video, style }: Props) {
     if (!v) return;
     if (v.paused) v.play().catch(() => {});
     else v.pause();
+  }
+
+  function applyVolume(v: number, mute: boolean) {
+    const el = videoRef.current;
+    if (el) {
+      el.volume = v;
+      el.muted = mute;
+    }
+  }
+
+  function changeVolume(v: number) {
+    setVolume(v);
+    setMuted(v === 0);
+    applyVolume(v, v === 0);
+  }
+
+  function toggleMute() {
+    const next = !muted;
+    setMuted(next);
+    applyVolume(volume, next);
   }
 
   function seek(value: number) {
@@ -178,6 +205,7 @@ export function PlayerPanel({ video, style }: Props) {
                   setMediaError(`${MEDIA_ERRORS[code] ?? "无法播放"}（错误码 ${code}）`);
                 }}
                 onLoadStart={() => setMediaError("")}
+                onLoadedData={() => applyVolume(volume, muted)}
               />
               <div className="player-bar">
                 <button className="pbtn" onClick={togglePlay} aria-label={playing ? "暂停" : "播放"}>
@@ -195,6 +223,19 @@ export function PlayerPanel({ video, style }: Props) {
                   aria-label="播放进度"
                 />
                 <span className="ptime">{fmtTime(dur)}</span>
+                <button className="pbtn" onClick={toggleMute} aria-label={muted ? "取消静音" : "静音"}>
+                  {muted || volume === 0 ? "静音" : "声音"}
+                </button>
+                <input
+                  className="pvol"
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  value={muted ? 0 : volume}
+                  onChange={(e) => changeVolume(Number(e.currentTarget.value))}
+                  aria-label="音量"
+                />
               </div>
             </div>
           )}
@@ -239,6 +280,14 @@ export function PlayerPanel({ video, style }: Props) {
                   </tr>
                 </tbody>
               </table>
+              <div className="info-actions">
+                <button className="small" onClick={() => onDownload?.(video)}>
+                  下载
+                </button>
+                <button className="small danger" onClick={() => onDelete?.(video)}>
+                  删除
+                </button>
+              </div>
             </>
           )}
         </div>

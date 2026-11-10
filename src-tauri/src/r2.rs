@@ -312,6 +312,26 @@ pub async fn download_object(config: &R2Config, key: &str, dest: &Path) -> Resul
     std::fs::rename(&part, dest).map_err(err)
 }
 
+/// Deletes one object from the bucket. Needs a token with object write permission.
+pub async fn delete_object(config: &R2Config, key: &str) -> Result<(), String> {
+    let client = client(config)?;
+    client
+        .delete_object()
+        .bucket(&config.bucket)
+        .key(key)
+        .send()
+        .await
+        .map(|_| ())
+        .map_err(|e| {
+            let msg = DisplayErrorContext(&e).to_string();
+            if msg.contains("AccessDenied") || msg.contains("403") {
+                "没有删除权限。请检查 R2 API Token 是否包含对象读写（Object Read & Write）权限。".to_string()
+            } else {
+                msg
+            }
+        })
+}
+
 // ---------- upload ----------
 
 pub struct UploadMeta {

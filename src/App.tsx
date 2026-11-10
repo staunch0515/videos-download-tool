@@ -3,6 +3,7 @@ import type { PointerEvent as ReactPointerEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { ask, save } from "@tauri-apps/plugin-dialog";
 import { FolderTree } from "./components/FolderTree";
 import { BrowsePage } from "./components/BrowsePage";
 import { PlayerPanel } from "./components/PlayerPanel";
@@ -98,6 +99,7 @@ function App() {
   const [pendingPath, setPendingPath] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   const [dropHint, setDropHint] = useState("");
+  const [notice, setNotice] = useState("");
   const [settingsSize, setSettingsSize] = useState<{ w: number; h: number }>(loadSettingsSize);
 
   const connected = !!conn && !!conn.config.bucket && conn.has_credentials;
@@ -176,6 +178,39 @@ function App() {
 
   function updateTask(id: string, patch: Partial<Task>) {
     setTasks((prev) => prev.map((t) => (t.id === id ? { ...t, ...patch } : t)));
+  }
+
+  function notify(msg: string) {
+    setNotice(msg);
+    setTimeout(() => setNotice(""), 3500);
+  }
+
+  // Delete the selected video after confirmation.
+  async function deleteVideo(v: VideoEntry) {
+    const ok = await ask(`确定删除「${v.name}」吗？\n删除后无法恢复。`, { title: "删除视频", kind: "warning" });
+    if (!ok) return;
+    try {
+      await invoke("r2_delete", { key: v.key });
+      setSelected(null);
+      setRefreshKey((k) => k + 1);
+      notify(`已删除 ${v.name}`);
+    } catch (e) {
+      notify(`删除失败：${String(e)}`);
+    }
+  }
+
+  // Save a copy of the video to a location the user picks.
+  async function downloadVideo(v: VideoEntry) {
+    const dest = await save({ defaultPath: v.name });
+    if (!dest) return;
+    const id = crypto.randomUUID();
+    addTask({ id, title: `下载：${v.name}`, status: "downloading", percent: 0 });
+    try {
+      await invoke("r2_download", { key: v.key, dest });
+      updateTask(id, { status: "done", url: dest, percent: 100 });
+    } catch (e) {
+      updateTask(id, { status: "failed", message: String(e) });
+    }
   }
 
   function addTask(task: Task) {
@@ -374,7 +409,12 @@ function App() {
           <div className="splitter-h" onPointerDown={startHDrag("player")} role="separator" aria-orientation="horizontal" />
 
           {/* Always visible across tabs; sits above the task bar. */}
-          <PlayerPanel video={selected} style={{ height: playerH }} />
+          <PlayerPanel
+            video={selected}
+            style={{ height: playerH }}
+            onDownload={downloadVideo}
+            onDelete={deleteVideo}
+          />
         </section>
       </div>
 
@@ -434,6 +474,7 @@ function App() {
         </div>
       )}
       {dropHint && <div className="toast">{dropHint}</div>}
+      {notice && <div className="toast">{notice}</div>}
     </div>
   );
 }

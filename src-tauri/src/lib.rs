@@ -746,26 +746,108 @@ async fn upload_local(
 #[tauri::command]
 async fn prepare_playback(app: AppHandle, key: String) -> Result<String, String> {
     let config = r2::load_config(&app);
-    let dir = app
-        .path()
-        .app_cache_dir()
-        .map_err(|e| e.to_string())?
-        .join("playback");
+    let dir = playback_dir(&app)?;
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
 
-    let file_name: String = key
-        .replace('/', "__")
+    let base = playback_base(&key);
+    let ext = key.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
+    let native = matches!(ext.as_str(), "mp4" | "m4v" | "mov");
+    let remote_len = r2::object_size(&config, &key).await?;
+
+    // Final file name includes the remote size, so a re-upload under the same key gets a fresh cache.
+    let final_ext = if native { ext.clone() } else { "mp4".to_string() };
+    let final_path = dir.join(format!("{base}.{remote_len}.{final_ext}"));
+    let cached_ok = std::fs::metadata(&final_path).map(|m| m.len() > 0).unwrap_or(false);
+    if cached_ok {
+        return Ok(final_path.to_string_lossy().into_owned());
+    }
+
+    // Drop older cache files for this key.
+    let prefix = format!("{base}.");
+    if let Ok(entries) = std::fs::read_dir(&dir) {
+        for entry in entries.flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if name.starts_with(&prefix) && entry.path() != final_path {
+                let _ = std::fs::remove_file(entry.path());
+            }
+        }
+    }
+
+    let source = dir.join(format!("{base}.{remote_len}.src.{ext}"));
+    r2::download_object(&config, &key, &source).await?;
+    if native {
+        std::fs::rename(&source, &final_path).map_err(|e| e.to_string())?;
+    } else {
+        let src = source.clone();
+        let dest = final_path.clone();
+        let result = tauri::async_runtime::spawn_blocking(move || transcode_to_mp4(&src, &dest))
+            .await
+            .map_err(|e| e.to_string())?;
+        let _ = std::fs::remove_file(&source);
+        if let Err(e) = result {
+            let _ = std::fs::remove_file(&final_path);
+            return Err(e);
+        }
+    }
+    Ok(final_path.to_string_lossy().into_owned())
+}
+
+/// Sanitized base name for an object's cache files, e.g. "ads__clip.webm".
+fn playback_base(key: &str) -> String {
+    key.replace('/', "__")
         .chars()
         .map(|c| if c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_') { c } else { '_' })
-        .collect();
-    let path = dir.join(file_name);
+        .collect()
+}
 
-    let remote_len = r2::object_size(&config, &key).await?;
-    let cached_ok = std::fs::metadata(&path).map(|m| m.len() == remote_len && remote_len > 0).unwrap_or(false);
-    if !cached_ok {
-        r2::download_object(&config, &key, &path).await?;
+fn playback_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    Ok(app.path().app_cache_dir().map_err(|e| e.to_string())?.join("playback"))
+}
+
+/// Transcodes any video to H.264/AAC MP4 so the webview can play it (WebM/VP9 and MKV do not play).
+fn transcode_to_mp4(src: &Path, dest: &Path) -> Result<(), String> {
+    let ffmpeg = find_tool("ffmpeg").ok_or("未找到 ffmpeg，无法转换这个视频格式")?;
+    let mut cmd = Command::new(ffmpeg);
+    cmd.args(["-hide_banner", "-loglevel", "error", "-y", "-i"])
+        .arg(src)
+        .args([
+            "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p",
+            "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart",
+        ])
+        .arg(dest);
+    configure_process(&mut cmd);
+    let out = cmd.output().map_err(|e| e.to_string())?;
+    if out.status.success() {
+        Ok(())
+    } else {
+        let last = String::from_utf8_lossy(&out.stderr).lines().last().unwrap_or("").to_string();
+        Err(format!("视频转换失败：{last}"))
     }
-    Ok(path.to_string_lossy().into_owned())
+}
+
+/// Deletes a video from the bucket and its local playback cache.
+#[tauri::command]
+async fn r2_delete(app: AppHandle, key: String) -> Result<(), String> {
+    let config = r2::load_config(&app);
+    r2::delete_object(&config, &key).await?;
+    if let Ok(dir) = playback_dir(&app) {
+        let base = playback_base(&key);
+        if let Ok(entries) = std::fs::read_dir(&dir) {
+            for entry in entries.flatten() {
+                if entry.file_name().to_string_lossy().starts_with(&format!("{base}.")) {
+                    let _ = std::fs::remove_file(entry.path());
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Saves a video from the bucket to a path chosen by the user.
+#[tauri::command]
+async fn r2_download(app: AppHandle, key: String, dest: String) -> Result<(), String> {
+    let config = r2::load_config(&app);
+    r2::download_object(&config, &key, Path::new(&dest)).await
 }
 
 #[tauri::command]
@@ -791,6 +873,8 @@ pub fn run() {
             r2_list,
             r2_list_folders,
             prepare_playback,
+            r2_delete,
+            r2_download,
             upload_local
         ])
         .run(tauri::generate_context!())
