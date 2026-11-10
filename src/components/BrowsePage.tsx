@@ -12,11 +12,27 @@ type Props = {
   refreshKey: number;
 };
 
-const LAYOUT_KEY = "browse-layout.v1";
+const LAYOUT_KEY = "browse-layout.v2";
 const TREE_MIN = 140;
 const TREE_MAX = 480;
 const DETAIL_MIN = 260;
 const DETAIL_MAX = 760;
+// The middle list always keeps at least this much width; the side panels shrink to fit.
+const LIST_MIN = 320;
+const SIDEBAR_W = 190;
+const SPLITTER_W = 6;
+
+/** Largest detail width that still leaves LIST_MIN for the list, at the current window size. */
+function maxDetail(tree: number): number {
+  const room = window.innerWidth - SIDEBAR_W - tree - 2 * SPLITTER_W - LIST_MIN;
+  return Math.max(DETAIL_MIN, Math.min(DETAIL_MAX, room));
+}
+
+/** Largest tree width that still leaves room for the list and the detail panel. */
+function maxTree(detail: number): number {
+  const room = window.innerWidth - SIDEBAR_W - detail - 2 * SPLITTER_W - LIST_MIN;
+  return Math.max(TREE_MIN, Math.min(TREE_MAX, room));
+}
 
 type Layout = { tree: number; detail: number };
 
@@ -25,10 +41,8 @@ function loadLayout(): Layout {
     const raw = localStorage.getItem(LAYOUT_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<Layout>;
-      return {
-        tree: clamp(parsed.tree ?? 220, TREE_MIN, TREE_MAX),
-        detail: clamp(parsed.detail ?? 420, DETAIL_MIN, DETAIL_MAX),
-      };
+      const tree = clamp(parsed.tree ?? 220, TREE_MIN, TREE_MAX);
+      return { tree, detail: clamp(parsed.detail ?? 420, DETAIL_MIN, maxDetail(tree)) };
     }
   } catch {
     /* ignore unreadable storage */
@@ -120,8 +134,8 @@ export function BrowsePage({ connected, prefix, onPrefixChange, refreshKey }: Pr
         const dx = ev.clientX - startX;
         latest =
           which === "tree"
-            ? clamp(start + dx, TREE_MIN, TREE_MAX)
-            : clamp(start - dx, DETAIL_MIN, DETAIL_MAX);
+            ? clamp(start + dx, TREE_MIN, maxTree(layout.detail))
+            : clamp(start - dx, DETAIL_MIN, maxDetail(layout.tree));
         setLayout((prev) => (which === "tree" ? { ...prev, tree: latest } : { ...prev, detail: latest }));
       };
       const up = () => {
@@ -138,7 +152,9 @@ export function BrowsePage({ connected, prefix, onPrefixChange, refreshKey }: Pr
     };
   }
 
-  const columns = `${layout.tree}px 6px minmax(0, 1fr) 6px ${layout.detail}px`;
+  // Clamp again at render time, in case the window was resized since the width was saved.
+  const detailPx = Math.min(layout.detail, maxDetail(layout.tree));
+  const columns = `${layout.tree}px ${SPLITTER_W}px minmax(${LIST_MIN}px, 1fr) ${SPLITTER_W}px ${detailPx}px`;
 
   return (
     <div className="browse">

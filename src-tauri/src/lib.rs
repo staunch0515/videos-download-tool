@@ -57,9 +57,12 @@ fn js_runtime_args() -> Vec<String> {
 fn ytdlp_bin() -> Result<String, String> {
     // Bundled onedir build: starts in ~0.5 s. A onefile build re-extracts itself on every run
     // (~30 s on macOS). On macOS the resources live in Contents/Resources/yt-dlp/.
-    if let Some(bundled) = exe_dir()
-        .and_then(|d| d.parent().map(|p| p.join("Resources").join("yt-dlp").join("yt-dlp")))
-    {
+    // macOS: Contents/Resources/yt-dlp/yt-dlp. Windows: <app dir>\yt-dlp\yt-dlp.exe.
+    let bundled_candidates = [
+        exe_dir().and_then(|d| d.parent().map(|p| p.join("Resources").join("yt-dlp").join("yt-dlp"))),
+        exe_dir().map(|d| d.join("yt-dlp").join(format!("yt-dlp{}", std::env::consts::EXE_SUFFIX))),
+    ];
+    for bundled in bundled_candidates.into_iter().flatten() {
         if bundled.is_file() {
             return Ok(bundled.to_string_lossy().into_owned());
         }
