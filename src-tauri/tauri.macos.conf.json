@@ -1,0 +1,8 @@
+{
+  "bundle": {
+    "externalBin": ["binaries/ffmpeg", "binaries/deno"],
+    "resources": {
+      "binaries/yt-dlp-onedir": "yt-dlp"
+    }
+  }
+}

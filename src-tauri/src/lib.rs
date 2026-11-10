@@ -45,7 +45,25 @@ fn find_tool(name: &str) -> Option<String> {
         .map(|p| p.to_string_lossy().into_owned())
 }
 
+/// Bundled Deno lets yt-dlp run YouTube's JavaScript challenges; without it some formats are
+/// missing or throttled. Returns no arguments if Deno is not installed.
+fn js_runtime_args() -> Vec<String> {
+    match find_tool("deno") {
+        Some(deno) => vec!["--js-runtimes".to_string(), format!("deno:{deno}")],
+        None => Vec::new(),
+    }
+}
+
 fn ytdlp_bin() -> Result<String, String> {
+    // Bundled onedir build: starts in ~0.5 s. A onefile build re-extracts itself on every run
+    // (~30 s on macOS). On macOS the resources live in Contents/Resources/yt-dlp/.
+    if let Some(bundled) = exe_dir()
+        .and_then(|d| d.parent().map(|p| p.join("Resources").join("yt-dlp").join("yt-dlp")))
+    {
+        if bundled.is_file() {
+            return Ok(bundled.to_string_lossy().into_owned());
+        }
+    }
     find_tool("yt-dlp").ok_or_else(|| {
         "未找到 yt-dlp。macOS 请运行 brew install yt-dlp；Windows 请使用完整安装包，或把 yt-dlp.exe 放到 PATH 中".to_string()
     })
@@ -205,6 +223,7 @@ fn last_error_line(stderr: &str) -> String {
 fn fetch_info_blocking(url: &str) -> Result<VideoInfo, String> {
     let mut cmd = Command::new(ytdlp_bin()?);
     cmd.envs(child_env())
+        .args(js_runtime_args())
         .args(["--dump-single-json", "--no-playlist", "--no-warnings", "--", url]);
     configure_process(&mut cmd);
     let out = cmd
@@ -426,6 +445,7 @@ fn start_download(
 
     let mut cmd = Command::new(ytdlp_bin()?);
     cmd.envs(child_env())
+        .args(js_runtime_args())
         .args([
             "--no-playlist",
             "--newline",

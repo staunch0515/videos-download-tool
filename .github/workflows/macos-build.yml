@@ -1,0 +1,91 @@
+name: macOS build (Intel)
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+env:
+  FFMPEG_VERSION: "9.0.2"
+
+jobs:
+  build:
+    # Intel runner, so the app is built natively for x86_64 Macs.
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+
+      - name: Build yt-dlp (onedir, fast startup)
+        run: |
+          python3 -m pip install --upgrade yt-dlp pyinstaller certifi
+          ENTRY=$(python3 -c "import yt_dlp, os; print(os.path.join(os.path.dirname(yt_dlp.__file__), '__main__.py'))")
+          python3 -m PyInstaller --onedir --name yt-dlp --noconfirm --log-level WARN \
+            --collect-all yt_dlp --collect-all certifi \
+            --distpath build-tmp/dist --workpath build-tmp/work --specpath build-tmp/spec \
+            "$ENTRY"
+          mkdir -p src-tauri/binaries
+          mv build-tmp/dist/yt-dlp src-tauri/binaries/yt-dlp-onedir
+
+      - name: Download deno (JavaScript runtime for yt-dlp)
+        run: |
+          curl -L -o deno.zip https://github.com/denoland/deno/releases/latest/download/deno-x86_64-apple-darwin.zip
+          unzip -o -q deno.zip -d build-tmp
+          mv build-tmp/deno src-tauri/binaries/deno-x86_64-apple-darwin
+          chmod +x src-tauri/binaries/deno-x86_64-apple-darwin
+
+      - name: Download ffmpeg (static x86_64 build)
+        run: |
+          curl -L -o ffmpeg.zip "https://evermeet.cx/pub/ffmpeg/ffmpeg-${FFMPEG_VERSION}.zip"
+          unzip -o -q ffmpeg.zip -d build-tmp
+          mv build-tmp/ffmpeg src-tauri/binaries/ffmpeg-x86_64-apple-darwin
+          chmod +x src-tauri/binaries/ffmpeg-x86_64-apple-darwin
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build app
+        run: pnpm tauri build
+
+      - name: Ad-hoc sign the bundle (nested tools first, then the app)
+        working-directory: src-tauri/target/release/bundle/macos/videos-download-tool.app
+        run: |
+          find Contents/Resources/yt-dlp -type f \( -name "*.dylib" -o -name "*.so" -o -name "yt-dlp" -o -name "python3.11" \) -print0 \
+            | xargs -0 -n 20 codesign --force -s -
+          for f in Contents/MacOS/deno Contents/MacOS/ffmpeg Contents/MacOS/videos-download-tool; do
+            codesign --force -s - "$f"
+          done
+          codesign --force -s - .
+          codesign --verify --strict .
+
+      - name: Rebuild DMG from the signed app
+        working-directory: src-tauri/target/release/bundle
+        run: |
+          rm -f dmg/*.dmg
+          hdiutil create -quiet -volname "videos-download-tool" \
+            -srcfolder macos/videos-download-tool.app -ov -format UDZO \
+            dmg/videos-download-tool_x64.dmg
+
+      - name: Upload DMG
+        uses: actions/upload-artifact@v4
+        with:
+          name: videos-download-tool-macos-intel
+          path: src-tauri/target/release/bundle/dmg/*.dmg
