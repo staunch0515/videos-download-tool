@@ -1,6 +1,6 @@
 [package]
 name = "videos-download-tool"
-version = "0.2.0"
+version = "0.2.1"
 description = "A Tauri App"
 authors = ["you"]
 edition = "2024"
@@ -33,5 +33,4 @@ keyring = { version = "3", features = ["apple-native", "windows-native"] }
 codegen-units = 1
 lto = true
 opt-level = 3
-panic = "abort"
 strip = true
