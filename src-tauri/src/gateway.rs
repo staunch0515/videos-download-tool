@@ -85,7 +85,14 @@ fn http() -> reqwest::Client {
 }
 
 fn net_err(e: reqwest::Error) -> String {
-    format!("Could not reach the gateway: {e}")
+    // Include the underlying cause (DNS, TLS, proxy, timeout) so the problem can be located.
+    let mut msg = format!("Could not reach the gateway: {e}");
+    let mut source = std::error::Error::source(&e);
+    while let Some(cause) = source {
+        msg.push_str(&format!(" ({cause})"));
+        source = cause.source();
+    }
+    msg
 }
 
 /// Turns non-success responses into readable messages.

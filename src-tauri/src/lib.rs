@@ -167,7 +167,8 @@ struct ToolStatus {
 #[tauri::command]
 fn check_tools() -> ToolStatus {
     ToolStatus {
-        ytdlp: find_tool("yt-dlp"),
+        // Same lookup as the downloader, so the bundled onedir build is found too.
+        ytdlp: ytdlp_bin().ok(),
         ffmpeg: find_tool("ffmpeg"),
     }
 }

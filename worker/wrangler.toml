@@ -7,9 +7,13 @@ compatibility_date = "2026-01-01"
 binding = "BUCKET"
 bucket_name = "quizbuks-staing-bucket"
 
+[[r2_buckets]]
+binding = "BUCKET-PROD"
+bucket_name = "quizbuks-prod-bucket"
+
 # KV namespace that maps sha256(token) -> { "name": "...", "admin": false }.
 # Create it with: npx wrangler kv namespace create TOKENS
 # then paste the returned id below.
 [[kv_namespaces]]
-binding = "TOKENS"
+binding = "QUIZBUKS-MEMBERS-TOKENS"
 id = "6ab989fc5133440aad545813d5e441e1"
