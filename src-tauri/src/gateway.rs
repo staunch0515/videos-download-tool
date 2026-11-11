@@ -95,6 +95,24 @@ fn net_err(e: reqwest::Error) -> String {
     msg
 }
 
+/// Sends a request built by `make`, retrying transient connection failures (for example a reset
+/// by a network middlebox). Only for requests without a streamed body, which can be rebuilt.
+async fn send_retry(make: impl Fn() -> reqwest::RequestBuilder) -> Result<reqwest::Response, String> {
+    let mut last = None;
+    for attempt in 0..3u64 {
+        match make().send().await {
+            Ok(resp) => return Ok(resp),
+            Err(e) => {
+                last = Some(e);
+                if attempt < 2 {
+                    tokio::time::sleep(std::time::Duration::from_millis(700 * (attempt + 1))).await;
+                }
+            }
+        }
+    }
+    Err(net_err(last.expect("at least one attempt was made")))
+}
+
 /// Turns non-success responses into readable messages.
 async fn check(resp: reqwest::Response) -> Result<reqwest::Response, String> {
     if resp.status().is_success() {
@@ -121,12 +139,11 @@ pub struct Identity {
 
 /// Checks a gateway address and token, returning the name the token belongs to.
 pub async fn whoami(url: &str, token: &str) -> Result<Identity, String> {
-    let resp = http()
+    let resp = send_retry(|| http()
         .get(format!("{url}/whoami"))
         .bearer_auth(token)
-        .send()
-        .await
-        .map_err(net_err)?;
+        )
+        .await?;
     check(resp)
         .await?
         .json::<Identity>()
@@ -187,13 +204,12 @@ async fn list_page(
     if let Some(c) = cursor {
         query.push(("cursor", c.to_string()));
     }
-    let resp = http()
+    let resp = send_retry(|| http()
         .get(format!("{url}/list"))
         .bearer_auth(token)
         .query(&query)
-        .send()
-        .await
-        .map_err(net_err)?;
+        )
+        .await?;
     check(resp)
         .await?
         .json::<RawList>()
@@ -303,12 +319,11 @@ pub async fn upload(
 /// Size in bytes of a stored video (HEAD request).
 pub async fn object_size(config: &GatewayConfig, token: &str, key: &str) -> Result<u64, String> {
     let url = base_url(config)?;
-    let resp = http()
+    let resp = send_retry(|| http()
         .head(format!("{url}/object/{}", pct_encode(key)))
         .bearer_auth(token)
-        .send()
-        .await
-        .map_err(net_err)?;
+        )
+        .await?;
     let resp = check(resp).await?;
     Ok(resp
         .headers()
@@ -321,12 +336,11 @@ pub async fn object_size(config: &GatewayConfig, token: &str, key: &str) -> Resu
 /// Streams a stored video to `dest` (written to a .part file first, then renamed).
 pub async fn download(config: &GatewayConfig, token: &str, key: &str, dest: &Path) -> Result<(), String> {
     let url = base_url(config)?;
-    let resp = http()
+    let resp = send_retry(|| http()
         .get(format!("{url}/object/{}", pct_encode(key)))
         .bearer_auth(token)
-        .send()
-        .await
-        .map_err(net_err)?;
+        )
+        .await?;
     let resp = check(resp).await?;
 
     let part = PathBuf::from(format!("{}.part", dest.to_string_lossy()));
@@ -343,12 +357,11 @@ pub async fn download(config: &GatewayConfig, token: &str, key: &str, dest: &Pat
 
 pub async fn delete(config: &GatewayConfig, token: &str, key: &str) -> Result<(), String> {
     let url = base_url(config)?;
-    let resp = http()
+    let resp = send_retry(|| http()
         .delete(format!("{url}/object/{}", pct_encode(key)))
         .bearer_auth(token)
-        .send()
-        .await
-        .map_err(net_err)?;
+        )
+        .await?;
     check(resp).await.map(|_| ())
 }
 
@@ -364,13 +377,12 @@ pub async fn update(
     for (name, value) in fields {
         body.insert((*name).to_string(), serde_json::Value::String(pct_encode(value)));
     }
-    let resp = http()
+    let resp = send_retry(|| http()
         .patch(format!("{url}/object/{}", pct_encode(key)))
         .bearer_auth(token)
         .json(&body)
-        .send()
-        .await
-        .map_err(net_err)?;
+        )
+        .await?;
     check(resp).await.map(|_| ())
 }
 
