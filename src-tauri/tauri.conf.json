@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "videos-download-tool",
+  "productName": "Vioros",
   "version": "0.2.1",
-  "identifier": "com.zhongpingxue.videos-download-tool",
+  "identifier": "com.zhongpingxue.vioros",
   "build": {
     "beforeDevCommand": "pnpm dev",
     "devUrl": "http://localhost:1420",
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "videos-download-tool",
+        "title": "Vioros",
         "width": 1180,
         "height": 800,
         "minWidth": 900,

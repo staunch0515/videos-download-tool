@@ -66,11 +66,11 @@ jobs:
         run: pnpm tauri build
 
       - name: Ad-hoc sign the bundle (nested tools first, then the app)
-        working-directory: src-tauri/target/release/bundle/macos/videos-download-tool.app
+        working-directory: src-tauri/target/release/bundle/macos/Vioros.app
         run: |
           find Contents/Resources/yt-dlp -type f \( -name "*.dylib" -o -name "*.so" -o -name "yt-dlp" -o -name "python3.11" \) -print0 \
             | xargs -0 -n 20 codesign --force -s -
-          for f in Contents/MacOS/deno Contents/MacOS/ffmpeg Contents/MacOS/videos-download-tool; do
+          for f in Contents/MacOS/deno Contents/MacOS/ffmpeg Contents/MacOS/vioros; do
             codesign --force -s - "$f"
           done
           codesign --force -s - .
@@ -80,12 +80,12 @@ jobs:
         working-directory: src-tauri/target/release/bundle
         run: |
           rm -f dmg/*.dmg
-          hdiutil create -quiet -volname "videos-download-tool" \
-            -srcfolder macos/videos-download-tool.app -ov -format UDZO \
-            dmg/videos-download-tool_x64.dmg
+          hdiutil create -quiet -volname "Vioros" \
+            -srcfolder macos/Vioros.app -ov -format UDZO \
+            dmg/Vioros_x64.dmg
 
       - name: Upload DMG
         uses: actions/upload-artifact@v4
         with:
-          name: videos-download-tool-macos-intel
+          name: vioros-macos-intel
           path: src-tauri/target/release/bundle/dmg/*.dmg

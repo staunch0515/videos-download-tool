@@ -2,5 +2,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
-    videos_download_tool_lib::run()
+    vioros_lib::run()
 }

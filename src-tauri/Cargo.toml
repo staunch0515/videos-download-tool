@@ -1,7 +1,7 @@
 [package]
-name = "videos-download-tool"
+name = "vioros"
 version = "0.2.1"
-description = "A Tauri App"
+description = "Vioros: video download and R2 storage client"
 authors = ["you"]
 edition = "2024"
 
@@ -11,18 +11,20 @@ edition = "2024"
 # The `_lib` suffix may seem redundant but it is necessary
 # to make the lib name unique and wouldn't conflict with the bin name.
 # This seems to be only an issue on Windows, see https://github.com/rust-lang/cargo/issues/8519
-name = "videos_download_tool_lib"
+name = "vioros_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = ["protocol-asset"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "rustls-tls"] }
+tokio = { version = "1", features = ["fs", "io-util"] }
+tokio-util = { version = "0.7", features = ["io"] }
+tauri = { version = "2", features = ["protocol-asset", "tray-icon", "image-png"] }
 tauri-plugin-opener = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-aws-sdk-s3 = "1.158.0"
 tauri-plugin-dialog = "2"
 futures = "0.3"
 keyring = { version = "3", features = ["apple-native", "windows-native"] }

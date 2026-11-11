@@ -5,9 +5,12 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::thread;
+use tauri::image::Image;
+use tauri::menu::{AboutMetadata, Menu, MenuItem, PredefinedMenuItem, Submenu};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager};
 
-mod r2;
+mod gateway;
 
 /// macOS GUI apps don't inherit the shell PATH, so look in the usual Homebrew dirs too.
 #[cfg(target_os = "macos")]
@@ -68,7 +71,7 @@ fn ytdlp_bin() -> Result<String, String> {
         }
     }
     find_tool("yt-dlp").ok_or_else(|| {
-        "未找到 yt-dlp。macOS 请运行 brew install yt-dlp；Windows 请使用完整安装包，或把 yt-dlp.exe 放到 PATH 中".to_string()
+        "yt-dlp not found. On macOS run: brew install yt-dlp. On Windows use the full installer, or put yt-dlp.exe on PATH".to_string()
     })
 }
 
@@ -218,7 +221,7 @@ fn last_error_line(stderr: &str) -> String {
         .rev()
         .find(|l| l.contains("ERROR"))
         .or_else(|| stderr.lines().rev().find(|l| !l.trim().is_empty()))
-        .unwrap_or("未知错误")
+        .unwrap_or("unknown error")
         .trim()
         .to_string()
 }
@@ -231,14 +234,14 @@ fn fetch_info_blocking(url: &str) -> Result<VideoInfo, String> {
     configure_process(&mut cmd);
     let out = cmd
         .output()
-        .map_err(|e| format!("无法启动 yt-dlp: {e}"))?;
+        .map_err(|e| format!("Could not start yt-dlp: {e}"))?;
 
     if !out.status.success() {
         return Err(last_error_line(&String::from_utf8_lossy(&out.stderr)));
     }
 
     let raw: RawInfo =
-        serde_json::from_slice(&out.stdout).map_err(|e| format!("解析视频信息失败: {e}"))?;
+        serde_json::from_slice(&out.stdout).map_err(|e| format!("Could not parse video info: {e}"))?;
 
     let formats = raw.formats.unwrap_or_default();
     let heights: BTreeSet<u32> = formats
@@ -251,7 +254,7 @@ fn fetch_info_blocking(url: &str) -> Result<VideoInfo, String> {
     // Later alternatives are fallbacks for videos that have no H.264/AAC stream.
     let mut qualities = vec![QualityOption {
         selector: "bv*[vcodec^=avc1]+ba[acodec^=mp4a]/bv*+ba/b".into(),
-        label: "最佳画质".into(),
+        label: "Best quality".into(),
     }];
     for h in heights.iter().rev() {
         qualities.push(QualityOption {
@@ -264,7 +267,7 @@ fn fetch_info_blocking(url: &str) -> Result<VideoInfo, String> {
 
     Ok(VideoInfo {
         id: raw.id,
-        title: raw.title.unwrap_or_else(|| "未知标题".into()),
+        title: raw.title.unwrap_or_else(|| "Unknown title".into()),
         uploader: raw.uploader,
         duration: raw.duration,
         thumbnail: raw.thumbnail,
@@ -284,7 +287,7 @@ fn validate_url(url: &str) -> Result<(), String> {
     if url.starts_with("http://") || url.starts_with("https://") {
         Ok(())
     } else {
-        Err("请输入以 http:// 或 https:// 开头的链接".into())
+        Err("Enter a link that starts with http:// or https://".into())
     }
 }
 
@@ -316,15 +319,6 @@ enum DownloadEvent {
 }
 
 /// Where a finished download goes: the R2 folder plus the metadata to store.
-struct UploadJob {
-    config: r2::R2Config,
-    uploader: String,
-    folder: String,
-    title: String,
-    video_id: String,
-    source_url: String,
-    duration: Option<f64>,
-}
 
 /// Remuxes an MP4/MOV so its index (moov atom) is at the front of the file, copying the streams
 /// without re-encoding. WebKit players refuse files with the index at the end ("source not
@@ -354,36 +348,44 @@ fn faststart_copy(local: &str) -> Option<String> {
     }
 }
 
-/// Uploads a downloaded file and returns its public URL (or object key if no public URL is set).
-async fn upload_job(local: &str, job: &UploadJob) -> Result<String, String> {
-    let local_path = Path::new(local);
-    let ext = local_path
-        .extension()
-        .and_then(|e| e.to_str())
-        .unwrap_or("mp4")
-        .to_ascii_lowercase();
-    let stem = r2::english_slug(&job.title, &job.video_id);
-
-    let mut key = format!("{}{}.{}", job.folder, stem, ext);
-    if r2::object_exists(&job.config, &key).await? {
-        key = format!("{}{}-{}.{}", job.folder, stem, job.video_id, ext);
+/// Fully decodes a video with ffmpeg before upload. Any decode error means the file is damaged,
+/// so it is rejected instead of being stored in R2.
+fn verify_decodable(path: &str) -> Result<(), String> {
+    let ffmpeg = find_tool("ffmpeg").ok_or("ffmpeg not found, so the file cannot be verified")?;
+    let mut cmd = Command::new(ffmpeg);
+    cmd.args(["-hide_banner", "-v", "error", "-i", path, "-map", "0", "-f", "null", "-"]);
+    configure_process(&mut cmd);
+    let out = cmd.output().map_err(|e| format!("Could not run ffmpeg: {e}"))?;
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    let errors: Vec<&str> = stderr.lines().filter(|l| !l.trim().is_empty()).collect();
+    if out.status.success() && errors.is_empty() {
+        return Ok(());
     }
-
-    let meta = r2::UploadMeta {
-        original_title: job.title.clone(),
-        uploaded_by: job.uploader.clone(),
-        duration: job.duration,
-        source_url: job.source_url.clone(),
-    };
-    let remuxed = faststart_copy(local);
-    let source = remuxed.as_deref().map(Path::new).unwrap_or(local_path);
-    let result = r2::upload_video(&job.config, source, &key, &meta).await;
-    if let Some(tmp) = &remuxed {
-        let _ = std::fs::remove_file(tmp);
-    }
-    result?;
-    Ok(r2::public_url(&job.config, &key).unwrap_or(key))
+    let count = errors.len();
+    let first = errors.first().copied().unwrap_or("unknown decoding error");
+    Err(format!(
+        "The video file appears damaged ({count} decoding error(s), first: {first}). Re-export or re-download it and try again."
+    ))
 }
+
+/// Reads the frame size from ffmpeg's stream line and returns "landscape" or "portrait".
+fn probe_orientation(path: &str) -> Option<String> {
+    let ffmpeg = find_tool("ffmpeg")?;
+    let mut cmd = Command::new(ffmpeg);
+    cmd.args(["-hide_banner", "-i", path]);
+    configure_process(&mut cmd);
+    let out = cmd.output().ok()?;
+    let text = String::from_utf8_lossy(&out.stderr);
+    let line = text.lines().find(|l| l.contains("Video:"))?;
+    let (w, h) = line.split(", ").find_map(|part| {
+        let token = part.split_whitespace().next()?;
+        let (w, h) = token.split_once('x')?;
+        Some((w.parse::<u32>().ok()?, h.parse::<u32>().ok()?))
+    })?;
+    Some(if w >= h { "landscape".to_string() } else { "portrait".to_string() })
+}
+
+/// Uploads a downloaded file and returns its public URL (or object key if no public URL is set).
 
 #[derive(Default)]
 struct Downloads {
@@ -433,7 +435,7 @@ fn pump<R: Read + Send + 'static>(
     })
 }
 
-/// Downloads one video to the app cache, then uploads it to the R2 folder `folder`.
+/// Downloads one video to the app cache, then uploads it through the gateway to `folder`.
 #[tauri::command]
 fn start_download(
     app: AppHandle,
@@ -444,20 +446,13 @@ fn start_download(
     title: String,
     video_id: String,
     duration: Option<f64>,
+    language: String,
 ) -> Result<(), String> {
     validate_url(&url)?;
 
-    let config = r2::load_config(&app);
-    if config.bucket.is_empty() {
-        return Err("请先在连接设置中填写 R2 存储桶链接".into());
-    }
-    if !r2::has_credentials() {
-        return Err("请先在连接设置中保存 R2 Access Key".into());
-    }
-    let uploader = config.uploader_name.trim().to_string();
-    if uploader.is_empty() {
-        return Err("请先在连接设置中填写上传者名称".into());
-    }
+    let config = gateway::load_config(&app);
+    gateway::base_url(&config)?;
+    let token = gateway::load_token()?;
 
     // One directory per task: yt-dlp reuses existing fragment files, so a leftover
     // corrupt file from an earlier failed run would otherwise break every retry.
@@ -472,8 +467,9 @@ fn start_download(
 
     let job = UploadJob {
         config,
-        uploader,
-        folder: r2::normalize_folder(&folder),
+        token,
+        language,
+        folder: gateway::normalize_folder(&folder),
         title,
         video_id,
         source_url: url.clone(),
@@ -505,7 +501,7 @@ fn start_download(
     configure_process(&mut cmd);
     let mut child = cmd
         .spawn()
-        .map_err(|e| format!("无法启动 yt-dlp: {e}"))?;
+        .map_err(|e| format!("Could not start yt-dlp: {e}"))?;
 
     let pid = child.id();
     let downloads = app.state::<Downloads>();
@@ -536,7 +532,7 @@ fn start_download(
             match shared.dest.lock().unwrap().clone() {
                 None => DownloadEvent::Failed {
                     id: id.clone(),
-                    message: "下载完成但找不到输出文件".into(),
+                    message: "Download finished but the output file was not found".into(),
                 },
                 Some(local) => {
                     let _ = app.emit("download-event", DownloadEvent::Uploading { id: id.clone() });
@@ -550,7 +546,7 @@ fn start_download(
                         }
                         Err(message) => DownloadEvent::Failed {
                             id: id.clone(),
-                            message: format!("上传失败：{message}（本地文件保留在 {local}）"),
+                            message: format!("Upload failed: {message} (local file kept at {local})"),
                         },
                     }
                 }
@@ -563,7 +559,7 @@ fn start_download(
                 .unwrap()
                 .last()
                 .cloned()
-                .unwrap_or_else(|| "下载失败".into());
+                .unwrap_or_else(|| "Download failed".into());
             DownloadEvent::Failed {
                 id: id.clone(),
                 message,
@@ -584,65 +580,18 @@ fn cancel_download(app: AppHandle, id: String) -> Result<(), String> {
         .unwrap()
         .get(&id)
         .copied()
-        .ok_or_else(|| "任务不存在或已结束".to_string())?;
+        .ok_or_else(|| "Task not found or already finished".to_string())?;
 
     downloads.cancelled.lock().unwrap().insert(id);
 
     stop_process_tree(pid)
 }
 
-// ---------- R2 storage ----------
+// ---------- gateway commands ----------
 
-#[derive(Serialize)]
-struct R2Connection {
-    config: r2::R2Config,
-    has_credentials: bool,
-}
 
-#[tauri::command]
-fn r2_get_config(app: AppHandle) -> R2Connection {
-    R2Connection {
-        config: r2::load_config(&app),
-        has_credentials: r2::has_credentials(),
-    }
-}
 
-#[tauri::command]
-fn r2_save_config(
-    app: AppHandle,
-    dashboard_url: String,
-    public_base_url: String,
-    access_key_id: String,
-    secret_access_key: String,
-    uploader_name: String,
-) -> Result<R2Connection, String> {
-    let (account_id, bucket) = r2::parse_dashboard_url(&dashboard_url)?;
 
-    let key_id = access_key_id.trim();
-    let secret = secret_access_key.trim();
-    if !key_id.is_empty() && !secret.is_empty() {
-        r2::save_credentials(key_id, secret)?;
-    }
-
-    let config = r2::R2Config {
-        dashboard_url: dashboard_url.trim().to_string(),
-        account_id,
-        bucket,
-        public_base_url: public_base_url.trim().to_string(),
-        uploader_name: uploader_name.trim().to_string(),
-    };
-    r2::save_config(&app, &config)?;
-    Ok(R2Connection {
-        config,
-        has_credentials: r2::has_credentials(),
-    })
-}
-
-#[tauri::command]
-async fn r2_list(app: AppHandle, prefix: String) -> Result<r2::Listing, String> {
-    let config = r2::load_config(&app);
-    r2::list_folder(&config, &r2::normalize_folder(&prefix)).await
-}
 
 const LOCAL_VIDEO_EXTS: &[&str] = &["mp4", "mov", "m4v", "mkv", "webm", "avi"];
 
@@ -671,6 +620,230 @@ fn probe_duration(path: &str) -> Option<f64> {
 
 /// Uploads a video file chosen locally (file picker or drag-and-drop) to R2.
 /// Returns the public URL, or the object key if no public URL is configured.
+
+/// Makes a video playable locally: downloads it into the app cache if missing or out of date,
+/// and returns the local file path. Local files play reliably in the webview, unlike remote URLs.
+
+/// Sanitized base name for an object's cache files, e.g. "ads__clip.webm".
+fn playback_base(key: &str) -> String {
+    key.replace('/', "__")
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_') { c } else { '_' })
+        .collect()
+}
+
+fn playback_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    Ok(app.path().app_cache_dir().map_err(|e| e.to_string())?.join("playback"))
+}
+
+/// Transcodes any video to H.264/AAC MP4 so the webview can play it (WebM/VP9 and MKV do not play).
+fn transcode_to_mp4(src: &Path, dest: &Path) -> Result<(), String> {
+    let ffmpeg = find_tool("ffmpeg").ok_or("ffmpeg not found, so this video format cannot be converted")?;
+    let mut cmd = Command::new(ffmpeg);
+    cmd.args(["-hide_banner", "-loglevel", "error", "-y", "-i"])
+        .arg(src)
+        .args([
+            "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p",
+            "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart",
+        ])
+        .arg(dest);
+    configure_process(&mut cmd);
+    let out = cmd.output().map_err(|e| e.to_string())?;
+    if out.status.success() {
+        Ok(())
+    } else {
+        let last = String::from_utf8_lossy(&out.stderr).lines().last().unwrap_or("").to_string();
+        Err(format!("Video conversion failed: {last}"))
+    }
+}
+
+/// Deletes a video from the bucket and its local playback cache.
+
+/// Saves a video from the bucket to a path chosen by the user.
+
+/// Updates the original title and language of a video (stored as object metadata).
+
+
+/// Native menu bar: an app menu with About and Settings, plus a standard Edit menu so
+/// copy, paste and undo keep working in text fields.
+fn build_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
+    let about = PredefinedMenuItem::about(
+        app,
+        Some("About Vioros"),
+        Some(AboutMetadata {
+            name: Some("Vioros".into()),
+            version: Some(env!("CARGO_PKG_VERSION").into()),
+            ..Default::default()
+        }),
+    )?;
+    let settings = MenuItem::with_id(app, "settings", "Settings…", true, Some("CmdOrCtrl+,"))?;
+    let app_menu = Submenu::with_items(
+        app,
+        "Vioros",
+        true,
+        &[
+            &about,
+            &PredefinedMenuItem::separator(app)?,
+            &settings,
+            &PredefinedMenuItem::separator(app)?,
+            &PredefinedMenuItem::hide(app, None)?,
+            &PredefinedMenuItem::hide_others(app, None)?,
+            &PredefinedMenuItem::show_all(app, None)?,
+            &PredefinedMenuItem::separator(app)?,
+            &PredefinedMenuItem::quit(app, None)?,
+        ],
+    )?;
+    let edit_menu = Submenu::with_items(
+        app,
+        "Edit",
+        true,
+        &[
+            &PredefinedMenuItem::undo(app, None)?,
+            &PredefinedMenuItem::redo(app, None)?,
+            &PredefinedMenuItem::separator(app)?,
+            &PredefinedMenuItem::cut(app, None)?,
+            &PredefinedMenuItem::copy(app, None)?,
+            &PredefinedMenuItem::paste(app, None)?,
+            &PredefinedMenuItem::select_all(app, None)?,
+        ],
+    )?;
+    Menu::with_items(app, &[&app_menu, &edit_menu])
+}
+
+/// Brings the main window to the front.
+fn show_main(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+}
+
+/// System tray icon with Show, Settings and Quit. Left-click shows the window.
+fn build_tray(app: &AppHandle) -> tauri::Result<()> {
+    let show = MenuItem::with_id(app, "tray-show", "Show Vioros", true, None::<&str>)?;
+    let settings = MenuItem::with_id(app, "tray-settings", "Settings…", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "tray-quit", "Quit Vioros", true, None::<&str>)?;
+    let menu = Menu::with_items(app, &[&show, &settings, &PredefinedMenuItem::separator(app)?, &quit])?;
+
+    // macOS uses a monochrome template image (adapts to light and dark menu bars).
+    #[cfg(target_os = "macos")]
+    let icon = Image::from_bytes(include_bytes!("../icons/source/tray-template@2x.png"))?;
+    #[cfg(not(target_os = "macos"))]
+    let icon = Image::from_bytes(include_bytes!("../icons/source/tray-color@2x.png"))?;
+
+    TrayIconBuilder::with_id("main-tray")
+        .icon(icon)
+        .icon_as_template(cfg!(target_os = "macos"))
+        .tooltip("Vioros")
+        .menu(&menu)
+        .show_menu_on_left_click(false)
+        .on_menu_event(|app, event| match event.id().as_ref() {
+            "tray-show" => show_main(app),
+            "tray-settings" => {
+                show_main(app);
+                let _ = app.emit("open-settings", ());
+            }
+            "tray-quit" => app.exit(0),
+            _ => {}
+        })
+        .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            } = event
+            {
+                show_main(tray.app_handle());
+            }
+        })
+        .build(app)?;
+    Ok(())
+}
+
+/// Describes one upload: where the file goes and what metadata it carries.
+struct UploadJob {
+    config: gateway::GatewayConfig,
+    token: String,
+    language: String,
+    folder: String,
+    title: String,
+    video_id: String,
+    source_url: String,
+    duration: Option<f64>,
+}
+
+/// Uploads a file through the gateway and returns its playable URL (or key if no public URL is set).
+async fn upload_job(local: &str, job: &UploadJob) -> Result<String, String> {
+    // Reject damaged files before anything is sent.
+    let check_path = local.to_string();
+    tauri::async_runtime::spawn_blocking(move || verify_decodable(&check_path))
+        .await
+        .map_err(|e| e.to_string())??;
+
+    let local_path = Path::new(local);
+    let ext = local_path
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("mp4")
+        .to_ascii_lowercase();
+
+    // Server name: a fixed-length random id (16 chars); the title lives in metadata.
+    let mut base_id: String = job
+        .video_id
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric())
+        .map(|c| c.to_ascii_lowercase())
+        .take(16)
+        .collect();
+    if base_id.is_empty() {
+        base_id = "video".to_string();
+    }
+
+    let probe_path = local.to_string();
+    let orientation = tauri::async_runtime::spawn_blocking(move || probe_orientation(&probe_path))
+        .await
+        .ok()
+        .flatten();
+
+    let remuxed = faststart_copy(local);
+    let source = remuxed.as_deref().map(Path::new).unwrap_or(local_path);
+    let meta = gateway::UploadMeta {
+        original_title: job.title.clone(),
+        language: job.language.clone(),
+        orientation,
+        description: String::new(),
+        duration: job.duration,
+        source_url: job.source_url.clone(),
+    };
+
+    // If the gateway reports a name clash, retry with another id.
+    let mut outcome: Result<gateway::UploadOutcome, String> = Err("upload did not start".to_string());
+    let mut key = String::new();
+    for attempt in 0..3 {
+        let id = if attempt == 0 {
+            base_id.clone()
+        } else {
+            format!("{}{}", base_id.chars().take(12).collect::<String>(), attempt)
+        };
+        key = format!("{}{}.{}", job.folder, id, ext);
+        outcome = gateway::upload(&job.config, &job.token, source, &key, &meta).await;
+        if matches!(outcome, Ok(gateway::UploadOutcome::Conflict)) {
+            continue;
+        }
+        break;
+    }
+    if let Some(tmp) = &remuxed {
+        let _ = std::fs::remove_file(tmp);
+    }
+    match outcome? {
+        gateway::UploadOutcome::Stored => Ok(gateway::public_url(&job.config, &key).unwrap_or(key)),
+        gateway::UploadOutcome::Conflict => Err("Could not find a free file name on the gateway. Try again.".into()),
+    }
+}
+
+
+/// Uploads a video file chosen locally (file picker or drag-and-drop) through the gateway.
 #[tauri::command]
 async fn upload_local(
     app: AppHandle,
@@ -678,27 +851,19 @@ async fn upload_local(
     path: String,
     folder: String,
     title: String,
+    language: String,
 ) -> Result<String, String> {
-    let config = r2::load_config(&app);
-    if config.bucket.is_empty() {
-        return Err("请先在连接设置中填写 R2 存储桶链接".into());
-    }
-    if !r2::has_credentials() {
-        return Err("请先在连接设置中保存 R2 Access Key".into());
-    }
-    let uploader = config.uploader_name.trim().to_string();
-    if uploader.is_empty() {
-        return Err("请先在连接设置中填写上传者名称".into());
-    }
+    let config = gateway::load_config(&app);
+    gateway::base_url(&config)?;
+    let token = gateway::load_token()?;
 
     let title = title.trim().to_string();
     if title.is_empty() {
-        return Err("请输入视频标题".into());
+        return Err("Enter a video title".into());
     }
-
     let local = Path::new(&path);
     if !local.is_file() {
-        return Err("找不到所选文件".into());
+        return Err("The selected file was not found".into());
     }
     let ext_ok = local
         .extension()
@@ -706,23 +871,12 @@ async fn upload_local(
         .map(|e| LOCAL_VIDEO_EXTS.contains(&e.to_ascii_lowercase().as_str()))
         .unwrap_or(false);
     if !ext_ok {
-        return Err("不支持的文件类型，请选择 mp4、mov、m4v、mkv、webm 或 avi".into());
+        return Err("Unsupported file type. Choose mp4, mov, m4v, mkv, webm or avi".into());
     }
-
     let file_name = local
         .file_name()
         .map(|s| s.to_string_lossy().into_owned())
         .unwrap_or_default();
-    // Fallback name when the title has no English letters: file name plus a short id.
-    let stem = local
-        .file_stem()
-        .map(|s| s.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    let fallback = format!(
-        "{}-{}",
-        r2::english_slug(&stem, "video"),
-        id.chars().take(8).collect::<String>()
-    );
 
     let probe_path = path.clone();
     let duration = tauri::async_runtime::spawn_blocking(move || probe_duration(&probe_path))
@@ -731,30 +885,32 @@ async fn upload_local(
 
     let job = UploadJob {
         config,
-        uploader,
-        folder: r2::normalize_folder(&folder),
+        token,
+        language,
+        folder: gateway::normalize_folder(&folder),
         title,
-        video_id: fallback,
+        video_id: id,
         source_url: format!("local:{file_name}"),
         duration,
     };
     upload_job(&path, &job).await
 }
 
-/// Makes a video playable locally: downloads it into the app cache if missing or out of date,
-/// and returns the local file path. Local files play reliably in the webview, unlike remote URLs.
+/// Makes a video playable locally: downloads it through the gateway into the app cache if the
+/// cached copy is missing or out of date, converts non-MP4 formats, and returns the local path.
 #[tauri::command]
 async fn prepare_playback(app: AppHandle, key: String) -> Result<String, String> {
-    let config = r2::load_config(&app);
+    let config = gateway::load_config(&app);
+    let token = gateway::load_token()?;
     let dir = playback_dir(&app)?;
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
 
     let base = playback_base(&key);
     let ext = key.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
     let native = matches!(ext.as_str(), "mp4" | "m4v" | "mov");
-    let remote_len = r2::object_size(&config, &key).await?;
+    let remote_len = gateway::object_size(&config, &token, &key).await?;
 
-    // Final file name includes the remote size, so a re-upload under the same key gets a fresh cache.
+    // The final name includes the remote size, so a re-upload under the same key gets a fresh cache.
     let final_ext = if native { ext.clone() } else { "mp4".to_string() };
     let final_path = dir.join(format!("{base}.{remote_len}.{final_ext}"));
     let cached_ok = std::fs::metadata(&final_path).map(|m| m.len() > 0).unwrap_or(false);
@@ -774,7 +930,7 @@ async fn prepare_playback(app: AppHandle, key: String) -> Result<String, String>
     }
 
     let source = dir.join(format!("{base}.{remote_len}.src.{ext}"));
-    r2::download_object(&config, &key, &source).await?;
+    gateway::download(&config, &token, &key, &source).await?;
     if native {
         std::fs::rename(&source, &final_path).map_err(|e| e.to_string())?;
     } else {
@@ -792,44 +948,74 @@ async fn prepare_playback(app: AppHandle, key: String) -> Result<String, String>
     Ok(final_path.to_string_lossy().into_owned())
 }
 
-/// Sanitized base name for an object's cache files, e.g. "ads__clip.webm".
-fn playback_base(key: &str) -> String {
-    key.replace('/', "__")
-        .chars()
-        .map(|c| if c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_') { c } else { '_' })
-        .collect()
+/// Settings state shown in the Settings page.
+#[derive(Serialize)]
+struct GatewayState {
+    config: gateway::GatewayConfig,
+    has_token: bool,
 }
 
-fn playback_dir(app: &AppHandle) -> Result<PathBuf, String> {
-    Ok(app.path().app_cache_dir().map_err(|e| e.to_string())?.join("playback"))
-}
-
-/// Transcodes any video to H.264/AAC MP4 so the webview can play it (WebM/VP9 and MKV do not play).
-fn transcode_to_mp4(src: &Path, dest: &Path) -> Result<(), String> {
-    let ffmpeg = find_tool("ffmpeg").ok_or("未找到 ffmpeg，无法转换这个视频格式")?;
-    let mut cmd = Command::new(ffmpeg);
-    cmd.args(["-hide_banner", "-loglevel", "error", "-y", "-i"])
-        .arg(src)
-        .args([
-            "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p",
-            "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart",
-        ])
-        .arg(dest);
-    configure_process(&mut cmd);
-    let out = cmd.output().map_err(|e| e.to_string())?;
-    if out.status.success() {
-        Ok(())
-    } else {
-        let last = String::from_utf8_lossy(&out.stderr).lines().last().unwrap_or("").to_string();
-        Err(format!("视频转换失败：{last}"))
+#[tauri::command]
+fn r2_get_config(app: AppHandle) -> GatewayState {
+    GatewayState {
+        config: gateway::load_config(&app),
+        has_token: gateway::has_token(),
     }
 }
 
-/// Deletes a video from the bucket and its local playback cache.
+/// Saves the gateway address and public URL. A new token is checked with the gateway first; an
+/// empty token keeps the saved one.
+#[tauri::command]
+async fn r2_save_config(
+    app: AppHandle,
+    gateway_url: String,
+    public_base_url: String,
+    token: String,
+) -> Result<GatewayState, String> {
+    let mut config = gateway::GatewayConfig {
+        gateway_url: gateway_url.trim().trim_end_matches('/').to_string(),
+        public_base_url: public_base_url.trim().to_string(),
+        name: String::new(),
+    };
+    let url = gateway::base_url(&config)?;
+    let new_token = token.trim().to_string();
+    let effective = if new_token.is_empty() {
+        gateway::load_token()?
+    } else {
+        new_token.clone()
+    };
+    let who = gateway::whoami(&url, &effective).await?;
+    if !new_token.is_empty() {
+        gateway::save_token(&new_token)?;
+    }
+    config.name = who.name;
+    gateway::save_config(&app, &config)?;
+    Ok(GatewayState {
+        config,
+        has_token: gateway::has_token(),
+    })
+}
+
+#[tauri::command]
+async fn r2_list(app: AppHandle, prefix: String) -> Result<gateway::Listing, String> {
+    let config = gateway::load_config(&app);
+    let token = gateway::load_token()?;
+    gateway::list_folder(&config, &token, &gateway::normalize_folder(&prefix)).await
+}
+
+#[tauri::command]
+async fn r2_list_folders(app: AppHandle, prefix: String) -> Result<Vec<String>, String> {
+    let config = gateway::load_config(&app);
+    let token = gateway::load_token()?;
+    gateway::list_folders(&config, &token, &gateway::normalize_folder(&prefix)).await
+}
+
+/// Deletes a video through the gateway (only its uploader or an admin may) and its local cache.
 #[tauri::command]
 async fn r2_delete(app: AppHandle, key: String) -> Result<(), String> {
-    let config = r2::load_config(&app);
-    r2::delete_object(&config, &key).await?;
+    let config = gateway::load_config(&app);
+    let token = gateway::load_token()?;
+    gateway::delete(&config, &token, &key).await?;
     if let Ok(dir) = playback_dir(&app) {
         let base = playback_base(&key);
         if let Ok(entries) = std::fs::read_dir(&dir) {
@@ -843,17 +1029,40 @@ async fn r2_delete(app: AppHandle, key: String) -> Result<(), String> {
     Ok(())
 }
 
-/// Saves a video from the bucket to a path chosen by the user.
+/// Saves a copy of a video to a location the user picked.
 #[tauri::command]
 async fn r2_download(app: AppHandle, key: String, dest: String) -> Result<(), String> {
-    let config = r2::load_config(&app);
-    r2::download_object(&config, &key, Path::new(&dest)).await
+    let config = gateway::load_config(&app);
+    let token = gateway::load_token()?;
+    gateway::download(&config, &token, &key, Path::new(&dest)).await
 }
 
+/// Updates the title, language and description of a video through the gateway.
 #[tauri::command]
-async fn r2_list_folders(app: AppHandle, prefix: String) -> Result<Vec<String>, String> {
-    let config = r2::load_config(&app);
-    r2::list_folders(&config, &r2::normalize_folder(&prefix)).await
+async fn r2_update_video(
+    app: AppHandle,
+    key: String,
+    original_title: String,
+    language: String,
+    description: String,
+) -> Result<(), String> {
+    let title = original_title.trim().to_string();
+    if title.is_empty() {
+        return Err("The title cannot be empty".into());
+    }
+    let config = gateway::load_config(&app);
+    let token = gateway::load_token()?;
+    gateway::update(
+        &config,
+        &token,
+        &key,
+        &[
+            ("original-title", title),
+            ("language", language.trim().to_string()),
+            ("description", description.trim().to_string()),
+        ],
+    )
+    .await
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -862,6 +1071,17 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .manage(Downloads::default())
+        .setup(|app| {
+            let handle = app.handle();
+            handle.set_menu(build_menu(handle)?)?;
+            build_tray(handle)?;
+            handle.on_menu_event(|app, event| {
+                if event.id().as_ref() == "settings" {
+                    let _ = app.emit("open-settings", ());
+                }
+            });
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             check_tools,
             default_download_dir,
@@ -875,6 +1095,7 @@ pub fn run() {
             prepare_playback,
             r2_delete,
             r2_download,
+            r2_update_video,
             upload_local
         ])
         .run(tauri::generate_context!())

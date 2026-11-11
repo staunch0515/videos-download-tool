@@ -19,9 +19,9 @@ import "./layout.css";
 type Tab = "list" | "download" | "upload";
 
 const TABS: { id: Tab; label: string }[] = [
-  { id: "list", label: "📋 列表" },
-  { id: "download", label: "🔗 下载链接" },
-  { id: "upload", label: "⬆️ 本地上传" },
+  { id: "list", label: "📋 List" },
+  { id: "download", label: "🔗 Download" },
+  { id: "upload", label: "⬆️ Upload" },
 ];
 
 const TREE_KEY = "tree-width.v1";
@@ -102,7 +102,7 @@ function App() {
   const [notice, setNotice] = useState("");
   const [settingsSize, setSettingsSize] = useState<{ w: number; h: number }>(loadSettingsSize);
 
-  const connected = !!conn && !!conn.config.bucket && conn.has_credentials;
+  const connected = !!conn && !!conn.config.gateway_url && conn.has_token;
   const folderLabel = prefix === "" ? "root" : prefix.replace(/\/$/, "");
 
   // Startup: tool detection and saved connection. Open settings if not connected yet.
@@ -112,8 +112,22 @@ function App() {
       .catch(() => setTools({ ytdlp: null, ffmpeg: null }));
     invoke<R2Connection>("r2_get_config").then((c) => {
       setConn(c);
-      if (!c.config.bucket || !c.has_credentials) setSettingsOpen(true);
+      if (!c.config.gateway_url || !c.has_token) setSettingsOpen(true);
     });
+  }, []);
+
+  // "Settings…" in the native app menu opens the settings window.
+  useEffect(() => {
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+    listen("open-settings", () => setSettingsOpen(true)).then((f) => {
+      if (disposed) f();
+      else unlisten = f;
+    });
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
   }, []);
 
   // Download progress and status events from the backend.
@@ -161,7 +175,7 @@ function App() {
             setPendingPath(video);
             setTab("upload");
           } else {
-            setDropHint("请拖入视频文件（mp4、mov、m4v、mkv、webm 或 avi）");
+            setDropHint("Drop a video file (mp4, mov, m4v, mkv, webm or avi)");
             setTimeout(() => setDropHint(""), 2500);
           }
         }
@@ -187,15 +201,15 @@ function App() {
 
   // Delete the selected video after confirmation.
   async function deleteVideo(v: VideoEntry) {
-    const ok = await ask(`确定删除「${v.name}」吗？\n删除后无法恢复。`, { title: "删除视频", kind: "warning" });
+    const ok = await ask(`Delete "${v.name}"?\nThis cannot be undone.`, { title: "Delete video", kind: "warning" });
     if (!ok) return;
     try {
       await invoke("r2_delete", { key: v.key });
       setSelected(null);
       setRefreshKey((k) => k + 1);
-      notify(`已删除 ${v.name}`);
+      notify(`Deleted ${v.name}`);
     } catch (e) {
-      notify(`删除失败：${String(e)}`);
+      notify(`Delete failed: ${String(e)}`);
     }
   }
 
@@ -204,7 +218,7 @@ function App() {
     const dest = await save({ defaultPath: v.name });
     if (!dest) return;
     const id = crypto.randomUUID();
-    addTask({ id, title: `下载：${v.name}`, status: "downloading", percent: 0 });
+    addTask({ id, title: `Download: ${v.name}`, status: "downloading", percent: 0 });
     try {
       await invoke("r2_download", { key: v.key, dest });
       updateTask(id, { status: "done", url: dest, percent: 100 });
@@ -321,27 +335,30 @@ function App() {
     <div className="app-root">
       {/* ---------- top global bar ---------- */}
       <header className="top-bar">
-        <span className="app-name">videos-download-tool</span>
+        <span className="app-name">Vioros</span>
         <input
           className="global-search"
           value={query}
           onChange={(e) => setQuery(e.currentTarget.value)}
-          placeholder="搜索文件名、标题或上传者"
+          placeholder="Search file name, title or uploader"
           disabled={!connected}
         />
+        <button className="settings-btn top-settings" title="Settings" aria-label="Settings" onClick={() => setSettingsOpen(true)}>
+          ⚙️
+        </button>
       </header>
 
       {(ytdlpMissing || ffmpegMissing) && (
         <div className="notice-row">
-          {ytdlpMissing && <div className="banner error">未检测到 yt-dlp，下载功能不可用。</div>}
-          {ffmpegMissing && <div className="banner warn">未检测到 ffmpeg，最佳画质可能无法合并音视频。</div>}
+          {ytdlpMissing && <div className="banner error">yt-dlp not found. Downloads are unavailable.</div>}
+          {ffmpegMissing && <div className="banner warn">ffmpeg not found. Best quality may not be able to merge audio and video.</div>}
         </div>
       )}
 
       {/* ---------- main: tree on the left, content on the right ---------- */}
       <div className="body-row">
         <aside className="tree-col" style={{ width: treeWidth }}>
-          <div className="col-head tree-head">📁 视频存储</div>
+          <div className="col-head tree-head">📁 Video storage</div>
           <div className="tree-scroll">
             <FolderTree connected={connected} selected={prefix} refreshKey={refreshKey} onSelect={(p) => setPrefix(p)} />
           </div>
@@ -351,7 +368,7 @@ function App() {
 
         <section className="main-col">
           <div className="col-head path-bar">
-            📍 当前：
+            📍 Current:
             <span className="crumbs">
               {crumbs(prefix).map((c, i, arr) => (
                 <span key={c.prefix}>
@@ -414,6 +431,7 @@ function App() {
             style={{ height: playerH }}
             onDownload={downloadVideo}
             onDelete={deleteVideo}
+            onChanged={() => setRefreshKey((k) => k + 1)}
           />
         </section>
       </div>
@@ -432,12 +450,9 @@ function App() {
       <footer className="status-bar">
         <div className="status-conn">
           <span className={`status-dot${connected ? " ok" : ""}`} />
-          <span>{connected ? `已连接：${conn?.config.bucket}` : "未连接"}</span>
-          {activeTasks > 0 && <span className="hint">· {activeTasks} 个任务进行中</span>}
+          <span>{connected ? `Connected as ${conn?.config.name}` : "Not connected"}</span>
+          {activeTasks > 0 && <span className="hint">· {activeTasks} task(s) running</span>}
         </div>
-        <button className="settings-btn" title="设置" onClick={() => setSettingsOpen(true)}>
-          ⚙️
-        </button>
       </footer>
 
       {/* ---------- settings modal ---------- */}
@@ -453,9 +468,9 @@ function App() {
             }}
           >
             <div className="modal-head">
-              <span className="modal-title">⚙️ 设置</span>
+              <span className="modal-title">Settings</span>
               {connected && (
-                <button className="modal-close" onClick={() => setSettingsOpen(false)} aria-label="关闭">
+                <button className="modal-close" onClick={() => setSettingsOpen(false)} aria-label="Close">
                   ×
                 </button>
               )}
@@ -463,14 +478,14 @@ function App() {
             <div className="modal-body">
               <SettingsPage conn={conn} onSaved={handleSaved} />
             </div>
-            <div className="modal-resize" onPointerDown={startSettingsResize} role="separator" aria-label="调整设置窗口大小" />
+            <div className="modal-resize" onPointerDown={startSettingsResize} role="separator" aria-label="Resize settings window" />
           </div>
         </div>
       )}
 
       {dragging && (
         <div className="drop-overlay">
-          <div className="drop-card">松开以选择要上传的视频</div>
+          <div className="drop-card">Release to select a video to upload</div>
         </div>
       )}
       {dropHint && <div className="toast">{dropHint}</div>}

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { formatDuration } from "../format";
+import { LANGUAGES, formatDuration } from "../format";
 import type { Task, VideoInfo } from "../types";
 
 type Props = {
@@ -15,6 +15,7 @@ export function DownloadPage({ connected, folderLabel, tasks, onTaskAdd }: Props
   const [info, setInfo] = useState<VideoInfo | null>(null);
   const [fetchedUrl, setFetchedUrl] = useState("");
   const [selected, setSelected] = useState("");
+  const [language, setLanguage] = useState("Unspecified");
   const [loading, setLoading] = useState(false);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState("");
@@ -49,7 +50,7 @@ export function DownloadPage({ connected, folderLabel, tasks, onTaskAdd }: Props
     const quality = info.qualities.find((q) => q.selector === selected);
     onTaskAdd({
       id,
-      title: `${info.title}${quality ? `（${quality.label}）` : ""}`,
+      title: `${info.title}${quality ? ` (${quality.label})` : ""}`,
       source: fetchedUrl,
       status: "downloading",
       percent: 0,
@@ -63,6 +64,7 @@ export function DownloadPage({ connected, folderLabel, tasks, onTaskAdd }: Props
         title: info.title,
         videoId: info.id,
         duration: info.duration,
+        language,
       });
     } catch (e) {
       onTaskAdd({ id: `${id}-err`, title: info.title, status: "failed", percent: 0, message: String(e) });
@@ -73,8 +75,8 @@ export function DownloadPage({ connected, folderLabel, tasks, onTaskAdd }: Props
 
   return (
     <div className="page">
-      <h1 className="page-title">下载链接</h1>
-      <p className="page-sub">下载后会上传到当前文件夹：<strong>{folderLabel}</strong></p>
+      <h1 className="page-title">Download link</h1>
+      <p className="page-sub">Downloads are uploaded to the current folder: <strong>{folderLabel}</strong></p>
 
       <form
         className="url-row"
@@ -87,11 +89,11 @@ export function DownloadPage({ connected, folderLabel, tasks, onTaskAdd }: Props
           className="grow"
           value={url}
           onChange={(e) => setUrl(e.currentTarget.value)}
-          placeholder="粘贴视频链接，例如 https://www.youtube.com/watch?v=..."
+          placeholder="Paste a video link, e.g. https://www.youtube.com/watch?v=..."
           disabled={loading}
         />
         <button type="submit" disabled={loading || !url.trim()}>
-          {loading ? "解析中…" : "解析"}
+          {loading ? "Resolving…" : "Resolve"}
         </button>
       </form>
 
@@ -110,7 +112,17 @@ export function DownloadPage({ connected, folderLabel, tasks, onTaskAdd }: Props
           </div>
           <div className="download-row">
             <label>
-              画质
+              Language
+              <select value={language} onChange={(e) => setLanguage(e.currentTarget.value)}>
+                {LANGUAGES.map((l) => (
+                  <option key={l} value={l}>
+                    {l}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Quality
               <select value={selected} onChange={(e) => setSelected(e.currentTarget.value)}>
                 {info.qualities.map((q) => (
                   <option key={q.selector} value={q.selector}>
@@ -120,10 +132,10 @@ export function DownloadPage({ connected, folderLabel, tasks, onTaskAdd }: Props
               </select>
             </label>
             <button onClick={startDownload} disabled={!selected || !connected || starting || busy}>
-              {busy ? "下载中…" : "下载并上传"}
+              {busy ? "Downloading…" : "Download and upload"}
             </button>
           </div>
-          {!connected && <div className="hint">请先到“设置”页面完成连接。</div>}
+          {!connected && <div className="hint">Connect in Settings first.</div>}
         </section>
       )}
     </div>

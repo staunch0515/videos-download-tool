@@ -23,14 +23,14 @@ export function TaskBar({ tasks, onClearFinished, style }: Props) {
   return (
     <section className="task-bar" style={style}>
       <div className="task-head">
-        <span className="task-title">📋 任务</span>
+        <span className="task-title">📋 Tasks</span>
         <button className="task-clear" onClick={onClearFinished} disabled={!finished}>
-          清除已完成
+          Clear finished
         </button>
       </div>
 
       <div className="task-list">
-        {tasks.length === 0 && <div className="hint task-empty">还没有任务。下载链接或上传本地视频后会显示在这里。</div>}
+        {tasks.length === 0 && <div className="hint task-empty">No tasks yet. Downloads and uploads appear here.</div>}
 
         {tasks.map((t) => (
           <div key={t.id} className={`task-item ${t.status}`}>
@@ -39,7 +39,7 @@ export function TaskBar({ tasks, onClearFinished, style }: Props) {
               {t.status === "done" && t.url && <div className="task-link">{t.url}</div>}
               {t.status === "downloading" && (
                 <div className="task-link">
-                  {t.percent.toFixed(1)}%{t.speed ? ` · ${t.speed}` : ""}{t.eta ? ` · 剩余 ${t.eta}` : ""}
+                  {t.percent.toFixed(1)}%{t.speed ? ` · ${t.speed}` : ""}{t.eta ? ` · ${t.eta} left` : ""}
                 </div>
               )}
               {t.status === "failed" && <div className="task-err">{t.message}</div>}
@@ -49,12 +49,12 @@ export function TaskBar({ tasks, onClearFinished, style }: Props) {
               <span className="task-status">{statusLabel(t.status)}</span>
               {t.status === "downloading" && (
                 <button className="small" onClick={() => cancel(t.id)}>
-                  取消
+                  Cancel
                 </button>
               )}
               {t.status === "done" && t.url && (
                 <button className="small" onClick={() => navigator.clipboard.writeText(t.url!)}>
-                  复制链接
+                  Copy link
                 </button>
               )}
             </div>
@@ -68,14 +68,14 @@ export function TaskBar({ tasks, onClearFinished, style }: Props) {
 function statusLabel(status: Task["status"]): string {
   switch (status) {
     case "downloading":
-      return "⏳ 下载中";
+      return "⏳ Downloading";
     case "uploading":
-      return "⏳ 上传中";
+      return "⏳ Uploading";
     case "done":
-      return "✅ 已上传";
+      return "✅ Uploaded";
     case "failed":
-      return "❌ 失败";
+      return "❌ Failed";
     case "cancelled":
-      return "已取消";
+      return "Cancelled";
   }
 }

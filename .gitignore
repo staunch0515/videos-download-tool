@@ -30,3 +30,7 @@ src-tauri/binaries/
 *.mp4
 *.webm
 *.m4a
+
+# Local Wrangler state for the Worker
+worker/.wrangler/
+.claude/

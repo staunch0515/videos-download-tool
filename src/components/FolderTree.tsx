@@ -85,12 +85,12 @@ export function FolderTree({ connected, selected, refreshKey, onSelect }: Props)
               e.stopPropagation();
               toggle(prefix);
             }}
-            aria-label="展开或收起"
+            aria-label="Expand or collapse"
           >
             {isOpen ? "▾" : "▸"}
           </button>
           <span className="node-name">{prefix === "" ? "root" : folderName(prefix)}</span>
-          {isLoading && <span className="spinner" aria-label="加载中" />}
+          {isLoading && <span className="spinner" aria-label="Loading" />}
         </div>
         {isOpen && kids.map((k) => renderNode(k, depth + 1))}
       </div>
@@ -98,7 +98,7 @@ export function FolderTree({ connected, selected, refreshKey, onSelect }: Props)
   }
 
   if (!connected) {
-    return <div className="tree-empty">尚未连接存储桶</div>;
+    return <div className="tree-empty">Not connected</div>;
   }
 
   return (

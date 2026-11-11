@@ -34,5 +34,8 @@ export function formatBytes(n: number): string {
 export function formatTime(iso: string | null): string {
   if (!iso) return "—";
   const d = new Date(iso);
-  return isNaN(d.getTime()) ? iso : d.toLocaleString("zh-CN", { hour12: false });
+  return isNaN(d.getTime()) ? iso : d.toLocaleString("en-US", { hour12: false });
 }
+
+/** Languages offered for a video. "Unspecified" is the default. */
+export const LANGUAGES = ["Unspecified", "English", "Chinese", "Japanese", "Korean", "Spanish", "French", "German", "Other"];

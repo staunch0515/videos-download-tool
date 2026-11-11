@@ -11,15 +11,9 @@ export type VideoInfo = {
 
 export type ToolStatus = { ytdlp: string | null; ffmpeg: string | null };
 
-export type R2Config = {
-  dashboard_url: string;
-  account_id: string;
-  bucket: string;
-  public_base_url: string;
-  uploader_name: string;
-};
+export type GatewayConfig = { gateway_url: string; public_base_url: string; name: string };
 
-export type R2Connection = { config: R2Config; has_credentials: boolean };
+export type R2Connection = { config: GatewayConfig; has_token: boolean };
 
 export type VideoEntry = {
   key: string;
@@ -28,6 +22,9 @@ export type VideoEntry = {
   uploaded_at: string | null;
   original_title: string | null;
   uploaded_by: string | null;
+  language: string | null;
+  description: string | null;
+  orientation: string | null;
   duration: number | null;
   public_url: string | null;
 };

@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1254 1254" width="1024" height="1024">
+  <defs>
+    <linearGradient id="topBlue" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#9BE8F5"/>
+      <stop offset="1" stop-color="#5CC4EE"/>
+    </linearGradient>
+    <linearGradient id="lowBlue" x1="0" y1="0" x2="0.35" y2="1">
+      <stop offset="0" stop-color="#7FD0F8"/>
+      <stop offset="1" stop-color="#1A8CFF"/>
+    </linearGradient>
+  </defs>
+  <!-- macOS icon grid: artwork is 80% of the canvas, centred (about 10% margin each side) -->
+  <g transform="translate(122.5 122.5) scale(0.8047)">
+  <rect width="1254" height="1254" rx="290" fill="#0A0B10"/>
+  <!-- upper film strip -->
+  <path fill="#F4FFFB" d="M200,390 Q200,340 270,322 L410,322 Q470,322 500,380 L532,462 L278,540 Q265,540 260,530 L205,420 Q198,405 200,390 Z"/>
+  <g fill="#0A0B10">
+    <rect x="284" y="470" width="46" height="32" rx="8" transform="rotate(-16 307 486)"/>
+    <rect x="364" y="446" width="46" height="32" rx="8" transform="rotate(-16 387 462)"/>
+    <rect x="443" y="420" width="46" height="32" rx="8" transform="rotate(-16 466 436)"/>
+  </g>
+  <!-- lower film strip -->
+  <path fill="#F4FFFB" d="M285,565 L538,488 Q548,490 552,500 L690,805 L745,915 Q748,930 738,945 Q708,990 660,1000 L610,1005 Q555,1000 520,960 L480,900 L286,568 Z"/>
+  <g fill="#0A0B10">
+    <rect x="352" y="570" width="40" height="34" rx="8" transform="rotate(-18 372 587)"/>
+    <rect x="390" y="636" width="40" height="34" rx="8" transform="rotate(-18 410 653)"/>
+    <rect x="427" y="700" width="40" height="34" rx="8" transform="rotate(-18 447 717)"/>
+    <rect x="465" y="764" width="40" height="34" rx="8" transform="rotate(-18 485 781)"/>
+    <rect x="501" y="827" width="40" height="34" rx="8" transform="rotate(-18 521 844)"/>
+    <rect x="537" y="890" width="40" height="34" rx="8" transform="rotate(-18 557 907)"/>
+  </g>
+  <!-- blue wedges -->
+  <path fill="url(#topBlue)" d="M708,500 L780,362 Q810,325 850,324 L980,324 Q1040,330 1056,384 Q1058,410 1048,430 L1012,490 Q1000,500 980,500 Z"/>
+  <path fill="url(#lowBlue)" d="M698,530 Q705,525 720,525 L985,525 Q990,528 988,535 L785,898 Q778,905 772,896 L652,640 Q648,628 655,615 Z"/>
+  </g>
+</svg>

@@ -55,7 +55,7 @@
   padding: 0 16px;
   border-bottom: 1px solid var(--border);
   background: var(--surface);
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   white-space: nowrap;
   overflow: hidden;
@@ -149,7 +149,7 @@ body.resizing-y * {
   border-radius: 0;
   padding: 9px 14px;
   color: var(--muted);
-  font-weight: 400;
+  font-weight: 500;
   margin-bottom: -1px;
 }
 
@@ -161,7 +161,6 @@ body.resizing-y * {
 .sub-tab.active {
   color: var(--accent);
   border-bottom-color: var(--accent);
-  font-weight: 500;
 }
 
 .tab-body {
@@ -242,7 +241,7 @@ body.resizing-y * {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .info-label {
@@ -257,7 +256,7 @@ body.resizing-y * {
 .link-line input {
   flex: 1;
   min-width: 0;
-  font-size: 11px;
+  font-size: 12px;
   font-family: ui-monospace, Menlo, monospace;
 }
 
@@ -283,7 +282,7 @@ body.resizing-y * {
 
 .task-title {
   font-weight: 600;
-  font-size: 13px;
+  font-size: 14px;
 }
 
 button.task-clear {
@@ -342,14 +341,14 @@ button.task-clear:disabled {
 }
 
 .task-name {
-  font-size: 13px;
+  font-size: 14px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .task-link {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--muted);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -357,7 +356,7 @@ button.task-clear:disabled {
 }
 
 .task-err {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--danger);
   word-break: break-word;
 }
@@ -370,7 +369,7 @@ button.task-clear:disabled {
 }
 
 .task-status {
-  font-size: 12px;
+  font-size: 13px;
   white-space: nowrap;
 }
 
@@ -385,7 +384,7 @@ button.task-clear:disabled {
   padding: 0 16px;
   background: var(--surface);
   border-top: 1px solid var(--border);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .status-conn {
@@ -493,7 +492,7 @@ button.modal-close {
 .player-linkbar input {
   flex: 1;
   min-width: 0;
-  font-size: 11px;
+  font-size: 12px;
   font-family: ui-monospace, Menlo, monospace;
 }
 
@@ -522,7 +521,7 @@ button.modal-close {
   color: #ddd;
   text-align: center;
   padding: 20px;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .player-info {
@@ -562,7 +561,7 @@ th.sortable:hover {
 .info-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .info-table th,
@@ -576,7 +575,8 @@ th.sortable:hover {
 }
 
 .info-table th {
-  width: 72px;
+  width: 1%;
+  white-space: nowrap;
   text-align: left;
   color: var(--muted);
   font-weight: 400;
@@ -657,7 +657,7 @@ th {
 
 .list-count {
   padding: 6px 12px;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--muted);
   border-bottom: 0.5px solid var(--border);
   background: var(--surface);
@@ -686,7 +686,7 @@ th {
   border-radius: 8px;
   background: rgba(0, 0, 0, 0.55);
   color: #fff;
-  font-size: 12px;
+  font-size: 13px;
   transition: opacity 0.2s;
 }
 
@@ -740,4 +740,142 @@ button.small.danger {
   background: var(--danger);
   border-color: var(--danger);
   color: #fff;
+}
+
+/* ---------- details table: labels centered on their fields, fields fill the width ---------- */
+
+.info-table th,
+.info-table td {
+  vertical-align: middle;
+}
+
+.info-table td {
+  width: 100%;
+}
+
+.edit-input {
+  width: 100%;
+  box-sizing: border-box;
+  font-size: 13px;
+}
+
+.edit-area {
+  height: 44px;
+  min-height: 44px;
+  resize: vertical;
+  font-family: inherit;
+  line-height: 1.4;
+}
+
+/* ---------- link box and action buttons on one row ---------- */
+
+.player-linkbar {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.link-group {
+  flex: 1;
+  min-width: 220px;
+  display: flex;
+  align-items: stretch;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--surface);
+}
+
+.link-group input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  border-radius: 0;
+  padding: 6px 10px;
+  font-size: 13px;
+  font-family: ui-monospace, Menlo, monospace;
+  background: transparent;
+}
+
+button.copy-btn {
+  border: none;
+  border-left: 1px solid var(--border);
+  border-radius: 0;
+  min-width: 96px;
+  height: 32px;
+  padding: 0 12px;
+  background: var(--sidebar);
+  color: var(--text);
+  font-weight: 500;
+}
+
+.act-row {
+  display: flex;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+button.act-btn {
+  min-width: 96px;
+  height: 32px;
+  padding: 0 12px;
+  font-size: 13px;
+  font-weight: 500;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+button.act-btn.danger {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: #fff;
+}
+
+/* ---------- saving state ---------- */
+
+.info-table.is-busy {
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+button.act-btn:disabled .spinner {
+  margin-left: 0;
+  margin-right: 6px;
+  border-color: rgba(127, 127, 127, 0.4);
+  border-top-color: var(--accent);
+}
+
+/* ---------- description fills the rest of the details panel ---------- */
+
+.desc-block {
+  flex: 1;
+  min-height: 60px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+}
+
+.desc-block.is-busy {
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+.desc-label {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.desc-text {
+  white-space: pre-wrap;
+  word-break: break-word;
+  line-height: 1.4;
+}
+
+.desc-block .edit-area {
+  flex: 1;
+  height: auto;
+  min-height: 60px;
+  width: 100%;
 }

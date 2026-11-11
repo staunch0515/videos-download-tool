@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from "react";
-import { formatBytes, formatDuration, formatTime } from "../format";
+import { LANGUAGES, formatBytes, formatDuration, formatTime } from "../format";
 import type { VideoEntry } from "../types";
 
 type Props = {
@@ -9,6 +9,7 @@ type Props = {
   style?: CSSProperties;
   onDownload?: (video: VideoEntry) => void;
   onDelete?: (video: VideoEntry) => void;
+  onChanged?: () => void;
 };
 
 const INFO_KEY = "info-w.v1";
@@ -33,17 +34,17 @@ function fmtTime(sec: number): string {
 }
 
 const MEDIA_ERRORS: Record<number, string> = {
-  1: "播放被中止",
-  2: "网络错误，无法读取视频",
-  3: "视频解码失败",
-  4: "视频格式或地址不被支持",
+  1: "Playback was aborted",
+  2: "Network error while reading the video",
+  3: "Video decoding failed",
+  4: "Video format or address is not supported",
 };
 
 /**
  * Player strip under the tabs, always visible. The public link sits on top across the full width,
  * with the video (aspect ratio kept) and the info panel below, split by a draggable divider.
  */
-export function PlayerPanel({ video, style, onDownload, onDelete }: Props) {
+export function PlayerPanel({ video, style, onDownload, onDelete, onChanged }: Props) {
   const [copied, setCopied] = useState(false);
   const [infoW, setInfoW] = useState<number>(loadInfoWidth);
   const [mediaError, setMediaError] = useState("");
@@ -56,10 +57,22 @@ export function PlayerPanel({ video, style, onDownload, onDelete }: Props) {
   const [playing, setPlaying] = useState(false);
   const [cur, setCur] = useState(0);
   const [dur, setDur] = useState(0);
+  // Inline editing of the original title and language.
+  const [editing, setEditing] = useState(false);
+  const [draftTitle, setDraftTitle] = useState("");
+  const [draftLang, setDraftLang] = useState("Unspecified");
+  const [draftDescription, setDraftDescription] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [saveErr, setSaveErr] = useState("");
   const [volume, setVolume] = useState(1);
   const [muted, setMuted] = useState(false);
 
   const videoKey = video?.key ?? null;
+  // Leaving the edit mode when another video is selected.
+  useEffect(() => {
+    setEditing(false);
+    setSaveErr("");
+  }, [videoKey]);
   const hasUrl = !!video?.public_url;
   useEffect(() => {
     setSrc(null);
@@ -94,6 +107,40 @@ export function PlayerPanel({ video, style, onDownload, onDelete }: Props) {
       setTimeout(() => setCopied(false), 1500);
     } catch {
       /* clipboard unavailable */
+    }
+  }
+
+  function startEdit() {
+    if (!video) return;
+    setDraftTitle(video.original_title ?? "");
+    setDraftLang(video.language ?? "Unspecified");
+    setDraftDescription(video.description ?? "");
+    setSaveErr("");
+    setEditing(true);
+  }
+
+  function cancelEdit() {
+    setEditing(false);
+    setSaveErr("");
+  }
+
+  async function saveEdit() {
+    if (!video) return;
+    setBusy(true);
+    setSaveErr("");
+    try {
+      await invoke("r2_update_video", {
+        key: video.key,
+        originalTitle: draftTitle,
+        language: draftLang,
+        description: draftDescription,
+      });
+      setEditing(false);
+      onChanged?.();
+    } catch (e) {
+      setSaveErr(String(e));
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -156,13 +203,42 @@ export function PlayerPanel({ video, style, onDownload, onDelete }: Props) {
 
   return (
     <section className="player-wrap" style={style}>
-      {video && video.public_url && (
+      {video && (
         <div className="player-linkbar">
-          <span className="info-label">公开链接</span>
-          <input readOnly value={video.public_url} onFocus={(e) => e.currentTarget.select()} />
-          <button className="small" onClick={() => copy(video.public_url!)}>
-            {copied ? "已复制" : "复制链接"}
-          </button>
+          {video.public_url && (
+            <>
+              <span className="info-label">Public link</span>
+              <div className="link-group">
+                <input readOnly value={video.public_url} onFocus={(e) => e.currentTarget.select()} />
+                <button className="copy-btn" onClick={() => copy(video.public_url!)}>
+                  {copied ? "Copied" : "Copy link"}
+                </button>
+              </div>
+            </>
+          )}
+          {editing ? (
+            <div className="act-row">
+              <button className="act-btn" onClick={saveEdit} disabled={busy || !draftTitle.trim()}>
+                {busy && <span className="spinner" aria-hidden="true" />}
+                {busy ? "Saving…" : "Save"}
+              </button>
+              <button className="act-btn" onClick={cancelEdit} disabled={busy}>
+                Cancel
+              </button>
+            </div>
+          ) : (
+            <div className="act-row">
+              <button className="act-btn" onClick={startEdit}>
+                Edit
+              </button>
+              <button className="act-btn" onClick={() => onDownload?.(video)}>
+                Download
+              </button>
+              <button className="act-btn danger" onClick={() => onDelete?.(video)}>
+                Delete
+              </button>
+            </div>
+          )}
         </div>
       )}
 
@@ -171,14 +247,14 @@ export function PlayerPanel({ video, style, onDownload, onDelete }: Props) {
           {!video && (
             <div className="player-empty">
               <div className="player-empty-icon">🎬</div>
-              <div>请在上方列表中点击一个视频文件</div>
+              <div>Select a video in the list above</div>
             </div>
           )}
           {video && video.public_url && prep === "loading" && (
-            <div className="player-error">正在准备视频…</div>
+            <div className="player-error">Preparing video…</div>
           )}
           {video && video.public_url && prep === "error" && (
-            <div className="player-error">准备视频失败：{prepError}</div>
+            <div className="player-error">Could not prepare video: {prepError}</div>
           )}
           {video && video.public_url && prep === "idle" && src && !mediaError && (
             <div className={`player-stage${playing ? " playing" : ""}`}>
@@ -202,13 +278,13 @@ export function PlayerPanel({ video, style, onDownload, onDelete }: Props) {
                 }}
                 onError={(e) => {
                   const code = e.currentTarget.error?.code ?? 0;
-                  setMediaError(`${MEDIA_ERRORS[code] ?? "无法播放"}（错误码 ${code}）`);
+                  setMediaError(`${MEDIA_ERRORS[code] ?? "Playback failed"} (error code ${code})`);
                 }}
                 onLoadStart={() => setMediaError("")}
                 onLoadedData={() => applyVolume(volume, muted)}
               />
               <div className="player-bar">
-                <button className="pbtn" onClick={togglePlay} aria-label={playing ? "暂停" : "播放"}>
+                <button className="pbtn" onClick={togglePlay} aria-label={playing ? "Pause" : "Play"}>
                   {playing ? "❚❚" : "▶"}
                 </button>
                 <span className="ptime">{fmtTime(cur)}</span>
@@ -220,11 +296,11 @@ export function PlayerPanel({ video, style, onDownload, onDelete }: Props) {
                   step="0.1"
                   value={Math.min(cur, dur || cur)}
                   onChange={(e) => seek(Number(e.currentTarget.value))}
-                  aria-label="播放进度"
+                  aria-label="Playback position"
                 />
                 <span className="ptime">{fmtTime(dur)}</span>
-                <button className="pbtn" onClick={toggleMute} aria-label={muted ? "取消静音" : "静音"}>
-                  {muted || volume === 0 ? "静音" : "声音"}
+                <button className="pbtn" onClick={toggleMute} aria-label={muted ? "Unmute" : "Mute"}>
+                  {muted || volume === 0 ? "Muted" : "Volume"}
                 </button>
                 <input
                   className="pvol"
@@ -234,7 +310,7 @@ export function PlayerPanel({ video, style, onDownload, onDelete }: Props) {
                   step={0.05}
                   value={muted ? 0 : volume}
                   onChange={(e) => changeVolume(Number(e.currentTarget.value))}
-                  aria-label="音量"
+                  aria-label="Volume"
                 />
               </div>
             </div>
@@ -243,7 +319,7 @@ export function PlayerPanel({ video, style, onDownload, onDelete }: Props) {
           {video && !video.public_url && (
             <div className="player-empty">
               <div className="player-empty-icon">⚠️</div>
-              <div>未设置公开访问地址，无法播放。请在设置里填写。</div>
+              <div>No public URL is set, so playback is unavailable. Add it in Settings.</div>
             </div>
           )}
         </div>
@@ -252,42 +328,87 @@ export function PlayerPanel({ video, style, onDownload, onDelete }: Props) {
 
         <div className="player-info" style={{ width: infoW }}>
           {!video ? (
-            <div className="hint">选中视频后，这里显示文件信息。</div>
+            <div className="hint">Select a video to see its details.</div>
           ) : (
             <>
               <div className="info-name">{video.name}</div>
-              <table className="info-table">
+              <table className={`info-table${busy ? " is-busy" : ""}`}>
                 <tbody>
                   <tr>
-                    <th>原始标题</th>
-                    <td>{video.original_title ?? "—"}</td>
+                    <th>Title</th>
+                    <td>
+                      {editing ? (
+                        <input
+                          className="edit-input"
+                          value={draftTitle}
+                          onChange={(e) => setDraftTitle(e.currentTarget.value)}
+                          aria-label="Title"
+                          disabled={busy}
+                        />
+                      ) : (
+                        video.original_title ?? "—"
+                      )}
+                    </td>
                   </tr>
                   <tr>
-                    <th>上传者</th>
+                    <th>Language</th>
+                    <td>
+                      {editing ? (
+                        <select
+                          className="edit-input"
+                          value={draftLang}
+                          onChange={(e) => setDraftLang(e.currentTarget.value)}
+                          aria-label="Language"
+                          disabled={busy}
+                        >
+                          {LANGUAGES.map((l) => (
+                            <option key={l} value={l}>
+                              {l}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        video.language ?? "—"
+                      )}
+                    </td>
+                  </tr>
+                  <tr>
+                    <th>Orientation</th>
+                    <td>{video.orientation ? (video.orientation === "portrait" ? "Portrait" : "Landscape") : "—"}</td>
+                  </tr>
+                  <tr>
+                    <th>Uploader</th>
                     <td>{video.uploaded_by ?? "—"}</td>
                   </tr>
                   <tr>
-                    <th>上传时间</th>
+                    <th>Uploaded</th>
                     <td>{formatTime(video.uploaded_at)}</td>
                   </tr>
                   <tr>
-                    <th>时长</th>
+                    <th>Duration</th>
                     <td className="num">{formatDuration(video.duration)}</td>
                   </tr>
                   <tr>
-                    <th>大小</th>
+                    <th>Size</th>
                     <td className="num">{formatBytes(video.size)}</td>
                   </tr>
                 </tbody>
               </table>
-              <div className="info-actions">
-                <button className="small" onClick={() => onDownload?.(video)}>
-                  下载
-                </button>
-                <button className="small danger" onClick={() => onDelete?.(video)}>
-                  删除
-                </button>
+              <div className={`desc-block${busy ? " is-busy" : ""}`}>
+                <span className="desc-label">Description</span>
+                {editing ? (
+                  <textarea
+                    className="edit-input edit-area"
+                    value={draftDescription}
+                    onChange={(e) => setDraftDescription(e.currentTarget.value)}
+                    aria-label="Description"
+                    disabled={busy}
+                  />
+                ) : (
+                  <div className="desc-text">{video.description || "—"}</div>
+                )}
               </div>
+              {saveErr && <div className="banner error">{saveErr}</div>}
             </>
           )}
         </div>

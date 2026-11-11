@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
-import { baseName, fileStem, VIDEO_EXTENSIONS } from "../format";
+import { LANGUAGES, baseName, fileStem, VIDEO_EXTENSIONS } from "../format";
 import type { Task } from "../types";
 
 type Props = {
@@ -27,6 +27,7 @@ export function UploadPage({
 }: Props) {
   const [path, setPath] = useState<string | null>(null);
   const [title, setTitle] = useState("");
+  const [language, setLanguage] = useState("Unspecified");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -49,7 +50,7 @@ export function UploadPage({
     try {
       const picked = await open({
         multiple: false,
-        filters: [{ name: "视频", extensions: VIDEO_EXTENSIONS }],
+        filters: [{ name: "Video", extensions: VIDEO_EXTENSIONS }],
       });
       if (typeof picked === "string") choose(picked);
     } catch (e) {
@@ -63,9 +64,9 @@ export function UploadPage({
     const t = title.trim();
     setBusy(true);
     setError("");
-    onTaskAdd({ id, title: `本地：${t}`, status: "uploading", percent: 100 });
+    onTaskAdd({ id, title: `Local: ${t}`, status: "uploading", percent: 100 });
     try {
-      const url = await invoke<string>("upload_local", { id, path, folder: folderPrefix, title: t });
+      const url = await invoke<string>("upload_local", { id, path, folder: folderPrefix, title: t, language });
       onTaskUpdate(id, { status: "done", url });
       setPath(null);
       setTitle("");
@@ -79,8 +80,8 @@ export function UploadPage({
 
   return (
     <div className="page">
-      <h1 className="page-title">上传本地视频</h1>
-      <p className="page-sub">上传到当前文件夹：<strong>{folderLabel}</strong></p>
+      <h1 className="page-title">Upload local video</h1>
+      <p className="page-sub">Upload to current folder: <strong>{folderLabel}</strong></p>
 
       <div
         className="dropzone"
@@ -94,7 +95,7 @@ export function UploadPage({
         {path ? (
           <span className="dropzone-file">{baseName(path)}</span>
         ) : (
-          <span className="hint">把视频拖到窗口任意位置，或点击这里选择文件</span>
+          <span className="hint">Drag a video anywhere in the window, or click here to choose a file</span>
         )}
       </div>
 
@@ -103,18 +104,28 @@ export function UploadPage({
       {path && (
         <section className="card">
           <label className="field">
-            标题（会用于生成英文文件名，原始标题会被保存）
-            <input value={title} onChange={(e) => setTitle(e.currentTarget.value)} placeholder="视频标题" />
+            Title
+            <input value={title} onChange={(e) => setTitle(e.currentTarget.value)} placeholder="Video title" />
+          </label>
+          <label className="field">
+            Language
+            <select value={language} onChange={(e) => setLanguage(e.currentTarget.value)}>
+              {LANGUAGES.map((l) => (
+                <option key={l} value={l}>
+                  {l}
+                </option>
+              ))}
+            </select>
           </label>
           <div className="actions">
             <button onClick={upload} disabled={!connected || !title.trim() || busy}>
-              {busy ? "上传中…" : "上传"}
+              {busy ? "Uploading…" : "Upload"}
             </button>
           </div>
         </section>
       )}
 
-      {!connected && <div className="hint">请先到“设置”页面完成连接。</div>}
+      {!connected && <div className="hint">Connect in Settings first.</div>}
     </div>
   );
 }

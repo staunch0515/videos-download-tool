@@ -10,6 +10,8 @@ const COL_DEFAULT: Record<SortKey, number> = {
   name: 200,
   title: 260,
   uploader: 120,
+  language: 110,
+  orientation: 110,
   time: 160,
   dur: 90,
   size: 100,
@@ -41,17 +43,24 @@ function saveColWidths(w: Record<SortKey, number>) {
   }
 }
 
-type SortKey = "name" | "title" | "uploader" | "time" | "dur" | "size";
+type SortKey = "name" | "title" | "uploader" | "language" | "orientation" | "time" | "dur" | "size";
 type SortDir = "asc" | "desc";
 
 const COLUMNS: { key: SortKey; label: string }[] = [
-  { key: "name", label: "文件名" },
-  { key: "title", label: "原始标题" },
-  { key: "uploader", label: "上传者" },
-  { key: "time", label: "上传时间" },
-  { key: "dur", label: "时长" },
-  { key: "size", label: "大小" },
+  { key: "name", label: "File name" },
+  { key: "title", label: "Title" },
+  { key: "uploader", label: "Uploader" },
+  { key: "language", label: "Language" },
+  { key: "orientation", label: "Orientation" },
+  { key: "time", label: "Uploaded" },
+  { key: "dur", label: "Duration" },
+  { key: "size", label: "Size" },
 ];
+
+/** Stored values are "landscape" / "portrait"; shown as Landscape / Portrait. */
+export function orientationLabel(value: string): string {
+  return value === "portrait" ? "Portrait" : "Landscape";
+}
 
 function sortValue(v: VideoEntry, key: SortKey): string | number {
   switch (key) {
@@ -61,6 +70,10 @@ function sortValue(v: VideoEntry, key: SortKey): string | number {
       return v.original_title ?? "";
     case "uploader":
       return v.uploaded_by ?? "";
+    case "language":
+      return v.language ?? "";
+    case "orientation":
+      return v.orientation ?? "";
     case "time":
       return v.uploaded_at ?? "";
     case "dur":
@@ -170,6 +183,7 @@ export function BrowsePage({ connected, prefix, refreshKey, query, selected, onS
     };
   }
 
+  // Columns keep their relative widths and always fill the table width.
   const tableWidth = COLUMNS.reduce((sum, c) => sum + colW[c.key], 0);
 
   const videos = useMemo(() => {
@@ -191,20 +205,20 @@ export function BrowsePage({ connected, prefix, refreshKey, query, selected, onS
   return (
     <div className="list-area">
       {connected && listing && query.trim() && (
-        <div className="list-count">匹配 {videos.length} 个视频</div>
+        <div className="list-count">Matches: {videos.length} video(s)</div>
       )}
-      {loading && <div className="loading-bar">正在加载…</div>}
+      {loading && <div className="loading-bar">Loading…</div>}
       {error && <div className="banner error">{error}</div>}
-      {!connected && <div className="empty">尚未连接存储桶，请先在设置里完成连接。</div>}
-      {connected && !listing && loading && <div className="empty">正在读取…</div>}
+      {!connected && <div className="empty">Not connected. Finish the connection in Settings.</div>}
+      {connected && !listing && loading && <div className="empty">Reading…</div>}
       {connected && listing && videos.length === 0 && !loading && (
-        <div className="empty">{query ? "没有符合搜索条件的视频" : "这个文件夹里还没有视频"}</div>
+        <div className="empty">{query ? "No videos match the search" : "No videos in this folder yet"}</div>
       )}
       {connected && videos.length > 0 && (
-        <table className={loading ? "stale" : ""} style={{ width: tableWidth, tableLayout: "fixed" }}>
+        <table className={loading ? "stale" : ""} style={{ width: "100%", tableLayout: "fixed" }}>
           <colgroup>
             {COLUMNS.map((c) => (
-              <col key={c.key} style={{ width: colW[c.key] }} />
+              <col key={c.key} style={{ width: `${(colW[c.key] / tableWidth) * 100}%` }} />
             ))}
           </colgroup>
           <thead>
@@ -235,6 +249,8 @@ export function BrowsePage({ connected, prefix, refreshKey, query, selected, onS
                 <td className="mono">{v.name}</td>
                 <td className="wrap">{v.original_title ?? "—"}</td>
                 <td>{v.uploaded_by ?? "—"}</td>
+                <td>{v.language ?? "—"}</td>
+                <td>{v.orientation ? orientationLabel(v.orientation) : "—"}</td>
                 <td>{formatTime(v.uploaded_at)}</td>
                 <td>{formatDuration(v.duration)}</td>
                 <td>{formatBytes(v.size)}</td>

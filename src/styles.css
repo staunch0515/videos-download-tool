@@ -11,8 +11,8 @@
   --ok: #34c759;
   --row-hover: rgba(127, 127, 127, 0.08);
 
-  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", Arial, sans-serif;
-  font-size: 13px;
+  font-family: "Helvetica Neue", Helvetica, Arial, "Segoe UI", sans-serif;
+  font-size: 14px;
   line-height: 1.5;
   color: var(--text);
   background: var(--bg);
@@ -52,7 +52,7 @@ body,
 
 code {
   font-family: ui-monospace, Menlo, monospace;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 input,
@@ -94,7 +94,7 @@ button.small {
 
 button.small {
   padding: 3px 9px;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 button.crumb {
@@ -172,7 +172,7 @@ button.crumb:disabled {
   color: #fff;
   border-radius: 9px;
   padding: 0 7px;
-  font-size: 11px;
+  font-size: 12px;
   min-width: 18px;
   text-align: center;
 }
@@ -187,7 +187,7 @@ button.crumb:disabled {
   padding: 10px 8px 0;
   border-top: 1px solid var(--border);
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .conn {
@@ -280,14 +280,14 @@ button.crumb:disabled {
   flex-direction: column;
   gap: 4px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .field input {
   width: 100%;
   box-sizing: border-box;
   color: var(--text);
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .row2 {
@@ -303,12 +303,12 @@ button.crumb:disabled {
 
 .hint {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .mono {
   font-family: ui-monospace, Menlo, monospace;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .wrap {
@@ -325,7 +325,7 @@ button.crumb:disabled {
 .banner {
   padding: 8px 12px;
   border-radius: 8px;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .banner.error {
@@ -366,7 +366,7 @@ button.crumb:disabled {
   flex-direction: column;
   gap: 4px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .info {
@@ -520,7 +520,7 @@ button.crumb:disabled {
 
 .tree-empty {
   color: var(--muted);
-  font-size: 13px;
+  font-size: 14px;
   padding: 8px;
 }
 
@@ -545,7 +545,7 @@ button.crumb:disabled {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 13px;
+  font-size: 14px;
 }
 
 button.twisty {
@@ -554,13 +554,13 @@ button.twisty {
   color: var(--muted);
   padding: 0 4px;
   width: 18px;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 th,
@@ -621,7 +621,7 @@ tbody tr.selected {
   background: var(--bg);
   color: var(--muted);
   text-align: center;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .facts {
@@ -629,7 +629,7 @@ tbody tr.selected {
   grid-template-columns: 76px 1fr;
   gap: 6px 10px;
   margin: 0;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .facts dt {
@@ -649,12 +649,12 @@ tbody tr.selected {
 
 .link-label {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .link-block input {
   font-family: ui-monospace, Menlo, monospace;
-  font-size: 11px;
+  font-size: 12px;
   width: 100%;
   box-sizing: border-box;
 }
@@ -694,7 +694,7 @@ tbody tr.selected {
 
 .task-state {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
   flex-shrink: 0;
 }
 
@@ -708,7 +708,7 @@ tbody tr.selected {
 
 .task-foot span {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -716,7 +716,7 @@ tbody tr.selected {
 
 .task-msg {
   color: var(--danger);
-  font-size: 12px;
+  font-size: 13px;
   word-break: break-word;
 }
 
@@ -794,7 +794,7 @@ body.resizing * {
   gap: 6px;
   padding: 8px 12px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
   border-bottom: 1px solid var(--border);
   position: sticky;
   top: 0;

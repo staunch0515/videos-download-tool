@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="blue" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ABC7E8"/>
+      <stop offset="1" stop-color="#469EEF"/>
+    </linearGradient>
+  </defs>
+  <rect width="1024" height="1024" rx="230" fill="#121217"/>
+  <!-- left arm: film strip with sprocket holes -->
+  <polygon points="262,262 412,262 528,778" fill="#F5FFFA" stroke="#F5FFFA" stroke-width="36" stroke-linejoin="round"/>
+  <g fill="#121217">
+    <rect x="318" y="300" width="24" height="24" rx="4"/>
+    <rect x="352" y="360" width="24" height="24" rx="4"/>
+    <rect x="386" y="420" width="24" height="24" rx="4"/>
+    <rect x="410" y="480" width="24" height="24" rx="4"/>
+    <rect x="434" y="540" width="24" height="24" rx="4"/>
+    <rect x="458" y="600" width="24" height="24" rx="4"/>
+    <rect x="482" y="660" width="24" height="24" rx="4"/>
+  </g>
+  <!-- right arm: the blue wedge -->
+  <polygon points="612,262 762,262 496,778" fill="url(#blue)" stroke="url(#blue)" stroke-width="36" stroke-linejoin="round"/>
+</svg>
