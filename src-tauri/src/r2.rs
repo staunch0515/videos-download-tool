@@ -460,3 +460,87 @@ fn pct_decode(s: &str) -> String {
     }
     String::from_utf8_lossy(&out).into_owned()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{pct_decode, pct_encode};
+
+    #[test]
+    fn decodes_percent_encoded_chinese() {
+        assert_eq!(pct_decode("%E5%B0%8F%E7%B1%B3"), "小米");
+    }
+
+    #[test]
+    fn decodes_percent_encoded_ascii() {
+        assert_eq!(pct_decode("hello%20world%2F%41"), "hello world/A");
+        assert_eq!(pct_decode("%2b%2B"), "++");
+    }
+
+    #[test]
+    fn keeps_literal_percent_before_multibyte_chars() {
+        // Regression for 0.2.0: slicing inside a multi-byte character panicked here.
+        assert_eq!(pct_decode("50%舒淇"), "50%舒淇");
+    }
+
+    #[test]
+    fn keeps_percent_at_end_of_input() {
+        assert_eq!(pct_decode("abc%"), "abc%");
+    }
+
+    #[test]
+    fn keeps_percent_with_one_hex_digit() {
+        assert_eq!(pct_decode("abc%4"), "abc%4");
+    }
+
+    #[test]
+    fn keeps_percent_with_invalid_hex() {
+        assert_eq!(pct_decode("%zz"), "%zz");
+        assert_eq!(pct_decode("100%G0"), "100%G0");
+    }
+
+    #[test]
+    fn decodes_mixed_valid_and_invalid_sequences() {
+        assert_eq!(pct_decode("%zz%41"), "%zzA");
+    }
+
+    #[test]
+    fn encode_leaves_unreserved_and_slash_alone() {
+        assert_eq!(pct_encode("abc-XYZ_0.9~/"), "abc-XYZ_0.9~/");
+    }
+
+    #[test]
+    fn encode_escapes_space_and_percent() {
+        assert_eq!(pct_encode("a b%"), "a%20b%25");
+    }
+
+    #[test]
+    fn round_trip_chinese() {
+        let s = "中文 视频/第1集";
+        assert_eq!(pct_decode(&pct_encode(s)), s);
+    }
+
+    #[test]
+    fn round_trip_emoji() {
+        let s = "🎬 video 🚀";
+        assert_eq!(pct_decode(&pct_encode(s)), s);
+    }
+
+    #[test]
+    fn round_trip_spaces_percent_slash_hash() {
+        let s = "50% off # 1/2 and a b";
+        assert_eq!(pct_decode(&pct_encode(s)), s);
+    }
+
+    #[test]
+    fn round_trip_mixed_special_characters() {
+        let s = "舒淇 50%#? 🎞 a+b=c&d";
+        assert_eq!(pct_decode(&pct_encode(s)), s);
+    }
+
+    #[test]
+    fn round_trip_literal_percent_hex_lookalike() {
+        // Text that looks like an escape must survive encode -> decode unchanged.
+        let s = "%41%zz%";
+        assert_eq!(pct_decode(&pct_encode(s)), s);
+    }
+}
