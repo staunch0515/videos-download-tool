@@ -484,6 +484,7 @@ fn start_download(
             "--no-playlist",
             "--newline",
             "--no-colors",
+            "--restrict-filenames", // ASCII-only temp file names; the upload key is random anyway
             "-f",
             format_selector.as_str(),
             "--merge-output-format",
