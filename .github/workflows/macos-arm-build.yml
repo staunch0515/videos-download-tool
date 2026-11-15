@@ -1,0 +1,107 @@
+name: macOS build (Apple Silicon)
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+  # Build when this workflow itself changes, so a PR shows whether it works.
+  pull_request:
+    paths:
+      - ".github/workflows/macos-arm-build.yml"
+
+jobs:
+  build:
+    # Apple Silicon runner, so the app and the bundled tools are built natively for arm64 Macs.
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+
+      - name: Build yt-dlp (onedir, fast startup)
+        run: |
+          python3 -m pip install --upgrade yt-dlp pyinstaller certifi
+          ENTRY=$(python3 -c "import yt_dlp, os; print(os.path.join(os.path.dirname(yt_dlp.__file__), '__main__.py'))")
+          python3 -m PyInstaller --onedir --name yt-dlp --noconfirm --log-level WARN \
+            --collect-all yt_dlp --collect-all certifi \
+            --distpath build-tmp/dist --workpath build-tmp/work --specpath build-tmp/spec \
+            "$ENTRY"
+          mkdir -p src-tauri/binaries
+          mv build-tmp/dist/yt-dlp src-tauri/binaries/yt-dlp-onedir
+
+      - name: Download deno (JavaScript runtime for yt-dlp)
+        run: |
+          curl -fL -o deno.zip https://github.com/denoland/deno/releases/latest/download/deno-aarch64-apple-darwin.zip
+          unzip -o -q deno.zip -d build-tmp
+          mv build-tmp/deno src-tauri/binaries/deno-aarch64-apple-darwin
+          chmod +x src-tauri/binaries/deno-aarch64-apple-darwin
+
+      - name: Download ffmpeg (static arm64 build)
+        run: |
+          # evermeet.cx only ships x86_64; martin-riedl.de ships static arm64 release builds
+          # that link only against macOS system frameworks.
+          curl -fL -o ffmpeg.zip "https://ffmpeg.martin-riedl.de/redirect/latest/macos/arm64/release/ffmpeg.zip"
+          unzip -o -q ffmpeg.zip -d build-tmp
+          mv build-tmp/ffmpeg src-tauri/binaries/ffmpeg-aarch64-apple-darwin
+          chmod +x src-tauri/binaries/ffmpeg-aarch64-apple-darwin
+
+      - name: Check bundled tools are arm64 and run
+        run: |
+          for f in src-tauri/binaries/ffmpeg-aarch64-apple-darwin \
+                   src-tauri/binaries/deno-aarch64-apple-darwin \
+                   src-tauri/binaries/yt-dlp-onedir/yt-dlp; do
+            echo "$f: $(lipo -archs "$f")"
+            lipo -archs "$f" | grep -qw arm64
+          done
+          src-tauri/binaries/ffmpeg-aarch64-apple-darwin -hide_banner -version | head -1
+          src-tauri/binaries/deno-aarch64-apple-darwin --version | head -1
+          src-tauri/binaries/yt-dlp-onedir/yt-dlp --version
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build app
+        run: pnpm tauri build
+
+      - name: Ad-hoc sign the bundle (nested tools first, then the app)
+        working-directory: src-tauri/target/release/bundle/macos/Vioros.app
+        run: |
+          find Contents/Resources/yt-dlp -type f \( -name "*.dylib" -o -name "*.so" -o -name "yt-dlp" -o -name "python3.11" \) -print0 \
+            | xargs -0 -n 20 codesign --force -s -
+          for f in Contents/MacOS/deno Contents/MacOS/ffmpeg Contents/MacOS/vioros; do
+            codesign --force -s - "$f"
+          done
+          codesign --force -s - .
+          codesign --verify --strict .
+          lipo -archs Contents/MacOS/vioros
+
+      - name: Rebuild DMG from the signed app
+        working-directory: src-tauri/target/release/bundle
+        run: |
+          rm -f dmg/*.dmg
+          hdiutil create -quiet -volname "Vioros" \
+            -srcfolder macos/Vioros.app -ov -format UDZO \
+            dmg/Vioros_arm64.dmg
+
+      - name: Upload DMG
+        uses: actions/upload-artifact@v4
+        with:
+          name: vioros-macos-apple-silicon
+          path: src-tauri/target/release/bundle/dmg/*.dmg
