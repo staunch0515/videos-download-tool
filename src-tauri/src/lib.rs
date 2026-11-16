@@ -10,6 +10,7 @@ use tauri::menu::{AboutMetadata, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager};
 
+mod diag;
 mod gateway;
 
 /// macOS GUI apps don't inherit the shell PATH, so look in the usual Homebrew dirs too.
@@ -777,11 +778,38 @@ struct UploadJob {
 
 /// Uploads a file through the gateway and returns its playable URL (or key if no public URL is set).
 async fn upload_job(local: &str, job: &UploadJob) -> Result<String, String> {
+    let result = upload_job_inner(local, job).await;
+    match &result {
+        Ok(where_) => diag::log(&format!("upload done: {where_}")),
+        Err(e) => diag::log(&format!("upload failed: {e}")),
+    }
+    result.map_err(|e| match diag::path() {
+        Some(log) => format!("{e} [details: {log}]"),
+        None => e,
+    })
+}
+
+async fn upload_job_inner(local: &str, job: &UploadJob) -> Result<String, String> {
+    let size = std::fs::metadata(local).map(|m| m.len()).unwrap_or(0);
+    diag::log(&format!(
+        "upload begin: file={} size={size} folder={}",
+        Path::new(local).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
+        job.folder
+    ));
+
     // Reject damaged files before anything is sent.
     let check_path = local.to_string();
-    tauri::async_runtime::spawn_blocking(move || verify_decodable(&check_path))
+    let started = std::time::Instant::now();
+    let verified = tauri::async_runtime::spawn_blocking(move || verify_decodable(&check_path))
         .await
-        .map_err(|e| e.to_string())??;
+        .map_err(|e| e.to_string())?;
+    diag::log(&format!(
+        "verify (ffmpeg {}) in {}ms: {}",
+        find_tool("ffmpeg").unwrap_or_else(|| "missing".into()),
+        started.elapsed().as_millis(),
+        verified.as_ref().map(|_| "ok".to_string()).unwrap_or_else(|e| e.clone())
+    ));
+    verified?;
 
     let local_path = Path::new(local);
     let ext = local_path
@@ -808,7 +836,16 @@ async fn upload_job(local: &str, job: &UploadJob) -> Result<String, String> {
         .ok()
         .flatten();
 
+    let started = std::time::Instant::now();
     let remuxed = faststart_copy(local);
+    diag::log(&format!(
+        "faststart in {}ms: {}",
+        started.elapsed().as_millis(),
+        match &remuxed {
+            Some(p) => format!("remuxed size={}", std::fs::metadata(p).map(|m| m.len()).unwrap_or(0)),
+            None => "not remuxed, sending the original".to_string(),
+        }
+    ));
     let source = remuxed.as_deref().map(Path::new).unwrap_or(local_path);
     let meta = gateway::UploadMeta {
         original_title: job.title.clone(),
@@ -1075,6 +1112,9 @@ pub fn run() {
         .manage(Downloads::default())
         .setup(|app| {
             let handle = app.handle();
+            if let Ok(dir) = handle.path().app_log_dir() {
+                diag::init(dir);
+            }
             handle.set_menu(build_menu(handle)?)?;
             build_tray(handle)?;
             handle.on_menu_event(|app, event| {

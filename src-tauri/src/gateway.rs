@@ -97,12 +97,32 @@ fn net_err(e: reqwest::Error) -> String {
 
 /// Sends a request built by `make`, retrying transient connection failures (for example a reset
 /// by a network middlebox). Only for requests without a streamed body, which can be rebuilt.
+/// Every attempt is written to the diagnostic log.
 async fn send_retry(make: impl Fn() -> reqwest::RequestBuilder) -> Result<reqwest::Response, String> {
     let mut last = None;
     for attempt in 0..3u64 {
-        match make().send().await {
-            Ok(resp) => return Ok(resp),
+        let (client, req) = make().build_split();
+        let req = req.map_err(net_err)?;
+        let what = format!("{} {}", req.method(), req.url().path());
+        let started = std::time::Instant::now();
+        match client.execute(req).await {
+            Ok(resp) => {
+                crate::diag::log(&format!(
+                    "{what} attempt={} -> {} {:?} in {}ms",
+                    attempt + 1,
+                    resp.status().as_u16(),
+                    resp.version(),
+                    started.elapsed().as_millis()
+                ));
+                return Ok(resp);
+            }
             Err(e) => {
+                crate::diag::log(&format!(
+                    "{what} attempt={} FAILED after {}ms: {}",
+                    attempt + 1,
+                    started.elapsed().as_millis(),
+                    crate::diag::describe(&e)
+                ));
                 last = Some(e);
                 if attempt < 2 {
                     tokio::time::sleep(std::time::Duration::from_millis(700 * (attempt + 1))).await;
@@ -124,6 +144,10 @@ async fn check(resp: reqwest::Response) -> Result<reqwest::Response, String> {
         .ok()
         .and_then(|v| v["error"].as_str().map(String::from))
         .unwrap_or(text);
+    crate::diag::log(&format!(
+        "gateway replied {status}: {}",
+        detail.chars().take(300).collect::<String>()
+    ));
     Err(match status {
         401 => "The personal token was rejected. Check it in Settings.".to_string(),
         403 => detail,
@@ -288,7 +312,14 @@ pub async fn upload(
     let url = base_url(config)?;
     let len = tokio::fs::metadata(local).await.map_err(|e| e.to_string())?.len();
     let file = tokio::fs::File::open(local).await.map_err(|e| e.to_string())?;
-    let body = reqwest::Body::wrap_stream(ReaderStream::new(file));
+    // Count the bytes handed to the connection, so the log shows how far an upload got.
+    let sent = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
+    let counter = sent.clone();
+    let body = reqwest::Body::wrap_stream(ReaderStream::new(file).inspect(move |chunk| {
+        if let Ok(bytes) = chunk {
+            counter.fetch_add(bytes.len() as u64, std::sync::atomic::Ordering::Relaxed);
+        }
+    }));
 
     let mut req = http()
         .put(format!("{url}/upload/{}", pct_encode(key)))
@@ -306,7 +337,41 @@ pub async fn upload(
         req = req.header("x-duration", format!("{d:.3}"));
     }
 
-    let resp = req.send().await.map_err(net_err)?;
+    let host = crate::diag::host_of(&url);
+    let resolved = {
+        let host = host.clone();
+        tokio::task::spawn_blocking(move || crate::diag::resolve(&host)).await.unwrap_or_default()
+    };
+    crate::diag::log(&format!(
+        "PUT /upload/{} start: host={host} ips=[{resolved}] size={len}",
+        pct_encode(key)
+    ));
+    let started = std::time::Instant::now();
+    let result = req.send().await;
+    let sent = sent.load(std::sync::atomic::Ordering::Relaxed);
+    let elapsed = started.elapsed();
+    let rate = sent as f64 / 1024.0 / 1024.0 / elapsed.as_secs_f64().max(0.001);
+    let resp = match result {
+        Ok(resp) => {
+            crate::diag::log(&format!(
+                "PUT /upload/{} -> {} {:?} sent={sent}/{len} in {}ms ({rate:.2} MB/s)",
+                pct_encode(key),
+                resp.status().as_u16(),
+                resp.version(),
+                elapsed.as_millis()
+            ));
+            resp
+        }
+        Err(e) => {
+            crate::diag::log(&format!(
+                "PUT /upload/{} FAILED sent={sent}/{len} after {}ms ({rate:.2} MB/s): {}",
+                pct_encode(key),
+                elapsed.as_millis(),
+                crate::diag::describe(&e)
+            ));
+            return Err(net_err(e));
+        }
+    };
     if resp.status().as_u16() == 409 {
         return Ok(UploadOutcome::Conflict);
     }
@@ -514,3 +579,4 @@ mod tests {
         assert_eq!(pct_decode(&pct_encode(s)), s);
     }
 }
+
