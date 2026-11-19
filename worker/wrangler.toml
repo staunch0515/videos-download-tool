@@ -5,10 +5,6 @@ compatibility_date = "2026-01-01"
 # R2 bucket the Worker writes to. Replace with your bucket name.
 [[r2_buckets]]
 binding = "BUCKET"
-bucket_name = "quizbuks-staing-bucket"
-
-[[r2_buckets]]
-binding = "BUCKET-PROD"
 bucket_name = "quizbuks-prod-bucket"
 
 # KV namespace that maps sha256(token) -> { "name": "...", "admin": false }.
