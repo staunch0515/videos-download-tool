@@ -11,5 +11,5 @@ bucket_name = "quizbuks-prod-bucket"
 # Create it with: npx wrangler kv namespace create TOKENS
 # then paste the returned id below.
 [[kv_namespaces]]
-binding = "QUIZBUKS-MEMBERS-TOKENS"
+binding = "TOKENS"
 id = "6ab989fc5133440aad545813d5e441e1"
